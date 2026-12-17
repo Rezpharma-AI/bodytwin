@@ -26,6 +26,15 @@ def parse_observation(obs: dict, source_file: str, ingested_at: str) -> dict:
     loinc = next((c for c in codings if "loinc.org" in c.get("system", "")), {})
     qty = obs.get("valueQuantity", {})
 
+    # Coded results (e.g. "positive", "normal") live in valueCodeableConcept
+    vcc = obs.get("valueCodeableConcept", {})
+    value_coded = vcc.get("text") or next(
+        (c.get("display") for c in vcc.get("coding", []) if c.get("display")), None
+    )
+    value_coded_code = next(
+        (c.get("code") for c in vcc.get("coding", []) if c.get("code")), None
+    )
+
     row = {
         "observation_id": obs.get("id"),
         "patient_ref": obs.get("subject", {}).get("reference"),
@@ -33,11 +42,13 @@ def parse_observation(obs: dict, source_file: str, ingested_at: str) -> dict:
         "status": obs.get("status"),
         "loinc_code": loinc.get("code"),
         "display": loinc.get("display") or obs.get("code", {}).get("text"),
-        "all_codes_json": json.dumps(codings),   # retain local codes for audit
+        "all_codes_json": json.dumps(codings),  # retain local codes for audit
         "value_num": qty.get("value"),
         "unit_display": qty.get("unit"),
         "unit_ucum": qty.get("code"),
         "value_string": obs.get("valueString"),
+        "value_coded": value_coded,
+        "value_coded_code": value_coded_code,
         "source_file": source_file,
         "ingested_at": ingested_at,
     }
@@ -48,7 +59,10 @@ def parse_observation(obs: dict, source_file: str, ingested_at: str) -> dict:
         flags.append("unmapped_loinc")
     if row["value_num"] is not None and row["unit_ucum"] is None:
         flags.append("missing_ucum_unit")
-    if row["value_num"] is None and row["value_string"] is None:
+    has_value = any(
+        row[k] is not None for k in ("value_num", "value_string", "value_coded")
+    )
+    if not has_value:
         flags.append("no_value")
     row["qc_flags"] = ";".join(flags)
     return row
@@ -58,7 +72,7 @@ def main() -> None:
     ingested_at = datetime.now(timezone.utc).isoformat()
     files = sorted(BRONZE.glob("*.json"))
     if not files:
-        raise SystemExit(f"No FHIR bundles found in {BRONZE}. Run make_fhir.py first.")
+        raise SystemExit(f"No FHIR bundles found in {BRONZE}. Run make_fhir.py or Synthea first.")
 
     rows = []
     for f in files:

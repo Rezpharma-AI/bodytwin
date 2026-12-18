@@ -79,9 +79,7 @@ def build() -> pd.DataFrame:
 
     obs = pd.read_parquet(SILVER / "observations_harmonized.parquet")
     
-    # --- Glucose LOINC Harmonization ---
-    # Map Serum/Plasma glucose (2345-7) to Blood glucose (2339-0) to create a single metabolic feature.
-    obs.loc[obs['loinc_code'] == '2345-7', 'loinc_code'] = '2339-0'
+
     
     obs["t_utc"] = utc(obs["effective_time"])
     bmi_src = obs[(obs.loinc_code == BMI) & obs.value_num.notna()].rename(

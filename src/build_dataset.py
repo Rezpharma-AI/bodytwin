@@ -16,13 +16,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from extract_clinical import ANTIHTN_PATTERN
+# UPDATED: Import the attribution function instead of the raw regex pattern
+from extract_clinical import is_antihypertensive
 
 SILVER = Path("data/silver")
 BMI, EGFR = "39156-5", "33914-3"
 EGFR_UNIT = "mL/min/{1.73_m2}"
 VERSION = "phase2-1"
-INPUTS = ["observations.parquet", "htn_visits.parquet", "medreq.parquet", "patients.parquet"]
+INPUTS = ["observations_harmonized.parquet", "htn_visits.parquet", "medreq.parquet", "patients.parquet"]
 FEATURE_COLS = [
     "patient_ref", "encounter_ref", "as_of", "visit_idx", "sbp", "dbp", "controlled",
     "sbp_mean_hist", "dbp_mean_hist", "days_since_first", "age",
@@ -76,7 +77,12 @@ def build() -> pd.DataFrame:
     v["label"] = g["controlled"].shift(-1)
     v["label_time"] = utc(g["t_utc"].shift(-1))
 
-    obs = pd.read_parquet(SILVER / "observations.parquet")
+    obs = pd.read_parquet(SILVER / "observations_harmonized.parquet")
+    
+    # --- Glucose LOINC Harmonization ---
+    # Map Serum/Plasma glucose (2345-7) to Blood glucose (2339-0) to create a single metabolic feature.
+    obs.loc[obs['loinc_code'] == '2345-7', 'loinc_code'] = '2339-0'
+    
     obs["t_utc"] = utc(obs["effective_time"])
     bmi_src = obs[(obs.loinc_code == BMI) & obs.value_num.notna()].rename(
         columns={"value_num": "bmi"})
@@ -90,7 +96,10 @@ def build() -> pd.DataFrame:
     v["age"] = (v["t_utc"].dt.tz_convert(None) - v["birth_date"]).dt.days / 365.25
 
     meds = pd.read_parquet(SILVER / "medreq.parquet")
-    meds = meds[meds["display"].fillna("").str.contains(ANTIHTN_PATTERN)].copy()
+    
+    # UPDATED: Apply the centralized attribution rule (excludes Entresto)
+    meds = meds[meds["display"].fillna("").apply(is_antihypertensive)].copy()
+    
     meds["authored_utc"] = utc(meds["authored_utc"])
     med_by = {p: grp["authored_utc"].sort_values().reset_index(drop=True)
               for p, grp in meds.groupby("patient_ref")}
@@ -122,7 +131,7 @@ def main() -> None:
         "version": VERSION,
         "built_utc": datetime.now(timezone.utc).isoformat(),
         "inputs_sha256": {f: sha256_file(SILVER / f) for f in INPUTS},
-        "inputs_note": ("observations.parquet embeds ingested_at, so its hash changes "
+        "inputs_note": ("observations_harmonized.parquet embeds ingested_at, so its hash changes "
                         "on every parse. Use cohort_sha256 and dataset_sha256 to check "
                         "reproducibility."),
         "cohort_sha256": hashlib.sha256(

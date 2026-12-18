@@ -6,8 +6,16 @@ Writes:
 
 patient_ref uses the entry fullUrl for Patients, which matches the subject
 references used by Observations and Conditions. authoredOn is converted to UTC.
-Antihypertensive matching is a keyword list; the matched names are printed so
-they can be checked against the data.
+
+Medication attribution (handoff_real_data.md, known gap):
+  - Broad antihypertensive matching uses a keyword pattern on Synthea display
+    names. For real data, replace ANTIHTN_PATTERN with RxNorm ingredient or
+    ATC class codes (see ATC_ANTIHYPERTENSIVES) and verify against the real
+    formulary.
+  - Sacubitril/valsartan (Entresto, an ARNI) is EXCLUDED from the
+    antihypertensive count: it is indicated for HFrEF, not essential
+    hypertension, and would confound antihtn_count. Decision 2026-12-18,
+    pending clinical sign-off.
 """
 import json
 import re
@@ -19,11 +27,34 @@ BRONZE = Path("data/bronze/fhir")
 SILVER = Path("data/silver")
 SILVER.mkdir(parents=True, exist_ok=True)
 
+# --- Antihypertensive vocabularies ---
+# CURRENT (Synthea): keyword pattern on display names.
 ANTIHTN_PATTERN = re.compile(
     r"pril\b|sartan|olol\b|dipine|thiazide|chlorthalidone|indapamide|"
     r"spironolactone|eplerenone|clonidine|hydralazine|doxazosin|prazosin|terazosin",
     re.IGNORECASE,
 )
+
+# FUTURE (real data): replace the keyword pattern with ATC classes and verify
+# against the real formulary.
+#   C02 Antihypertensives, C03 Diuretics, C07 Beta blockers,
+#   C08 Calcium channel blockers, C09 renin-angiotensin agents.
+ATC_ANTIHYPERTENSIVES = {"C02", "C03", "C07", "C08", "C09"}
+
+# Explicit exclusions: matched by the pattern but NOT counted as antihypertensives
+# for this cohort. Kept small and auditable.
+#   sacubitril -> Entresto (ARNI), indicated for HFrEF, not essential HTN.
+EXCLUDE_ANTIHYPERTENSIVE_PATTERN = re.compile(r"sacubitril", re.IGNORECASE)
+
+
+def is_antihypertensive(display) -> bool:
+    """True if the display name counts as an antihypertensive for this cohort."""
+    text = display or ""
+    if not ANTIHTN_PATTERN.search(text):
+        return False
+    if EXCLUDE_ANTIHYPERTENSIVE_PATTERN.search(text):
+        return False
+    return True
 
 
 def main() -> None:
@@ -74,7 +105,8 @@ def main() -> None:
     md_out = SILVER / "medreq.parquet"
     md.to_parquet(md_out, index=False)
 
-    matched = md[md["display"].fillna("").str.contains(ANTIHTN_PATTERN)]
+    # Apply the attribution rule (pattern match minus explicit exclusions).
+    matched = md[md["display"].fillna("").apply(is_antihypertensive)]
 
     print(f"Patients:                    {len(pts)}")
     print(f"Medication requests:         {len(md)}")

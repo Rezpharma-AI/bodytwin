@@ -52,7 +52,7 @@ def main() -> None:
     cohort = hypertensive_patients()
     print(f"Hypertensive patients (SNOMED {HTN_SNOMED}): {len(cohort)}")
 
-    df = pd.read_parquet(SILVER / "observations.parquet")
+    df = pd.read_parquet(SILVER / "observations_harmonized.parquet")
     bp = df[
         df.loinc_code.isin([SBP, DBP])
         & df.patient_ref.isin(cohort)

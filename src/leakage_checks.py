@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from build_dataset import SILVER, dataset_hash, utc
-from extract_clinical import ANTIHTN_PATTERN
+from extract_clinical import is_antihypertensive
 
 REPORTS = Path("reports")
 REPORTS.mkdir(exist_ok=True)
@@ -27,7 +27,9 @@ def main() -> int:
     visits = visits.sort_values(["patient_ref", "t_utc"]).reset_index(drop=True)
 
     meds = pd.read_parquet(SILVER / "medreq.parquet")
-    meds = meds[meds["display"].fillna("").str.contains(ANTIHTN_PATTERN)].copy()
+    
+    # UPDATED: Apply the centralized attribution rule (excludes Entresto)
+    meds = meds[meds["display"].fillna("").apply(is_antihypertensive)].copy()
     meds["authored_utc"] = utc(meds["authored_utc"])
 
     results = []

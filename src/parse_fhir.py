@@ -1,9 +1,11 @@
 """Bronze FHIR Bundles -> Silver observations table.
 
-One row per measurement. A panel parent that has components and no value of
-its own is kept as a container (qc_flags='panel_container'). Each component is
-its own row, with parent_id pointing at the panel. Raw codes, values, UCUM
-units, the encounter reference and QC flags are all retained. Nothing is dropped.
+One row per measurement. A panel parent that has components and no value of its
+own is kept as a container (qc_flags='panel_container'). Each component is its
+own row, with parent_id pointing at the panel. Raw codes, values, UCUM units,
+encounter reference and QC flags are retained. Repeated measurements (same
+patient, time, LOINC code and value) are kept and flagged 'duplicate' on every
+occurrence after the first, per framework Section 4.5.
 """
 import json
 from datetime import datetime, timezone
@@ -16,6 +18,7 @@ SILVER = Path("data/silver")
 SILVER.mkdir(parents=True, exist_ok=True)
 
 VALUE_KEYS = ("valueQuantity", "valueCodeableConcept", "valueString")
+DUP_KEY = ["patient_ref", "effective_time", "loinc_code", "value_num", "value_coded"]
 
 
 def loinc_coding(code_obj: dict) -> dict:
@@ -98,6 +101,18 @@ def iter_observations(bundle: dict):
             yield res
 
 
+def flag_duplicates(df: pd.DataFrame) -> pd.DataFrame:
+    """Flag repeat measurements after the first occurrence. Rows are kept."""
+    flags = df["qc_flags"].fillna("")
+    elig = ~flags.str.contains("panel_container") & df["loinc_code"].notna()
+    repeats = df[elig].duplicated(DUP_KEY, keep="first")
+    idx = repeats[repeats].index
+    df.loc[idx, "qc_flags"] = df.loc[idx, "qc_flags"].fillna("").apply(
+        lambda s: ";".join(x for x in [s, "duplicate"] if x)
+    )
+    return df
+
+
 def main() -> None:
     ingested_at = datetime.now(timezone.utc).isoformat()
     files = sorted(BRONZE.glob("*.json"))
@@ -110,7 +125,7 @@ def main() -> None:
         for obs in iter_observations(bundle):
             rows.extend(parse_observation(obs, f.name, ingested_at))
 
-    df = pd.DataFrame(rows)
+    df = flag_duplicates(pd.DataFrame(rows))
     out = SILVER / "observations.parquet"
     df.to_parquet(out, index=False)
 

@@ -1,0 +1,43 @@
+code,value_type,n,display,system,example
+8462-4,valueQuantity,10286,Diastolic Blood Pressure,http://loinc.org,86 mm[Hg]
+8480-6,valueQuantity,10286,Systolic Blood Pressure,http://loinc.org,103 mm[Hg]
+56051-6,valueCodeableConcept,6920,Hispanic or Latino,http://loinc.org,No
+56799-0,valueString,6920,Address,http://loinc.org,636 Rath Port
+63512-8,valueQuantity,6920,How many people are living or staying at this address [#],http://loinc.org,8 {#}
+63586-2,valueQuantity,6920,"What was your best estimate of the total income of all family members from all sources, before taxes, in last year [PhenX]",http://loinc.org,50768 /a
+67875-5,valueCodeableConcept,6920,Employment status - current,http://loinc.org,Full-time work
+71802-3,valueCodeableConcept,6920,Housing status,http://loinc.org,I have housing
+32624-9,valueCodeableConcept,6920,Race,http://loinc.org,White
+54899-0,valueCodeableConcept,6920,Preferred language,http://loinc.org,English
+93031-3,valueCodeableConcept,6920,Have you or any family members you live with been unable to get any of the following when it was really needed in past 1 year [PRAPARE],http://loinc.org,"Medicine or Any Health Care (Medical, Dental, Mental Health,"
+93030-5,valueCodeableConcept,6920,"Has lack of transportation kept you from medical appointments, meetings, work, or from getting things needed for daily living",http://loinc.org,No
+76437-3,valueCodeableConcept,6920,Primary insurance,http://loinc.org,Medicare
+76501-6,valueCodeableConcept,6920,"Within the last year, have you been afraid of your partner or ex-partner",http://loinc.org,No
+82589-3,valueCodeableConcept,6920,Highest level of education,http://loinc.org,High school diploma or GED
+93028-9,valueCodeableConcept,6920,"Have you spent more than 2 nights in a row in a jail, prison, detention center, or juvenile correctional facility in past 1 year [PRAPARE]",http://loinc.org,No
+93027-1,valueCodeableConcept,6920,Are you a refugee,http://loinc.org,No
+93026-3,valueCodeableConcept,6920,Do you feel physically and emotionally safe where you currently live [PRAPARE],http://loinc.org,Yes
+93035-4,valueCodeableConcept,6920,Has season or migrant farm work been your or your family's main source of income at any point in past 2 years [PRAPARE],http://loinc.org,No
+93038-8,valueCodeableConcept,6920,Stress level,http://loinc.org,A little bit
+93033-9,valueCodeableConcept,6920,Are you worried about losing your housing [PRAPARE],http://loinc.org,No
+93029-7,valueCodeableConcept,6920,How often do you see or talk to people that you care about and feel close to [PRAPARE],http://loinc.org,5 or more times a week
+93034-7,valueCodeableConcept,6920,Discharged from the U.S. Armed Forces,http://loinc.org,No
+91146-1,valueQuantity,131,What number best describes how pain has interfered with your general activity during the past week,http://loinc.org,9.9591 {score}
+91145-3,valueQuantity,131,What number best describes how pain has interfered with your enjoyment of life during the past week,http://loinc.org,6.304 {score}
+75893-8,valueQuantity,131,Pain severity in the past week - 0-10 numeric rating [Reported],http://loinc.org,9.1836 {score}
+X9999-2,valueQuantity,53,Priority Level,http://loinc.org,2 {score}
+X9999-1,valueString,53,Operative Status Value,http://loinc.org,urgent
+86924-8,valueQuantity,3,Overall summary score [KCCQ-12],http://loinc.org,80.147 {score}
+71970-8,valueQuantity,2,PROMIS-10 Global Mental Health (GMH) score,http://loinc.org,9.6669 {score}
+71972-4,valueQuantity,2,PROMIS-10 Global Physical Health (GPH) score,http://loinc.org,13.575 {score}
+99999-11,valueQuantity,2,"Withdrawal,* as manifested by either of the following: a) Characteristic opioid withdrawal syndrome b) Same (or a closely related) substance is taken to relieve or avoid withdrawal symptoms",http://loinc.org,0.44603 {score}
+99999-10,valueQuantity,2,"Tolerance,as defined by either of the following: a) Need for markedly increased amounts of opioids to achieve intoxication or desired effect b) Markedly diminished effect with continued use of the same amount of opioid",http://loinc.org,0.5961 {score}
+99999-1,valueQuantity,2,Opioids are often taken in larger amounts or over a longer period than was intended,http://loinc.org,0.95175 {score}
+99999-3,valueQuantity,2,"A great deal of time is spent in activities necessary to obtain the opioid, use the opioid, or recover from its effects",http://loinc.org,0.98293 {score}
+99999-2,valueQuantity,2,There is a persistent desire or unsuccessful efforts to cut down or control opioid use,http://loinc.org,0.78349 {score}
+99999-4,valueQuantity,2,Craving or a strong desire to use opioids,http://loinc.org,0.30165 {score}
+99999-5,valueQuantity,2,"Recurrent opioid use resulting in a failure to fulfill major role obligations at work, school, or home",http://loinc.org,0.89055 {score}
+99999-7,valueQuantity,2,"Important social, occupational, or recreational activities are given up or reduced because of opioid use",http://loinc.org,0.48255 {score}
+99999-6,valueQuantity,2,Continued opioid use despite having persistent or recurrent social or interpersonal problems caused or exacerbated by the effects of opioids,http://loinc.org,0.61253 {score}
+99999-9,valueQuantity,2,Continued use despite knowledge of having a persistent or recurrent physical or psychological problem that is likely to have been caused or exacerbated by opioids.,http://loinc.org,0.26163 {score}
+99999-8,valueQuantity,2,Recurrent opioid use in situations in which it is physically hazardous,http://loinc.org,0.72513 {score}

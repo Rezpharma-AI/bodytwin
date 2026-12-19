@@ -8,8 +8,11 @@ Temporal : train on rows whose label is known before the cutoff (80th percentile
            as_of); test on rows with as_of >= cutoff.
 Reporting: test-set event counts, observed vs expected events, and 95 % bootstrap
            intervals for AUC (patient-level resampling, 500 draws, seed 42).
-           The event rate is low, so ECE and Brier are close to the base rate by
-           construction; read them together with observed vs expected events.
+           Calibration gate: observed/expected ratio with an exact Poisson 95 %
+           interval. ECE is reported but is not the gate: at a low event rate it
+           is small for any model.
+Primary model: hba1c_only, pending review of the full model's temporal
+           calibration (see reports/t2d_feature_drift.md, from t2d_drift.py).
 
 Writes reports/t2d_validation.md.
 """
@@ -17,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.stats import chi2
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import brier_score_loss, roc_auc_score
@@ -71,6 +75,15 @@ def bootstrap_auc_ci(test: pd.DataFrame, p: np.ndarray) -> tuple[float, float, i
     return float(lo), float(hi), len(aucs)
 
 
+def oe_ratio_ci(observed: float, expected: float) -> tuple[float, float, float]:
+    """Observed/expected ratio with an exact (Garwood) Poisson 95 % interval for observed."""
+    k = float(observed)
+    lo_k = chi2.ppf(0.025, 2 * k) / 2 if k > 0 else 0.0
+    hi_k = chi2.ppf(0.975, 2 * (k + 1)) / 2
+    ratio = k / expected if expected > 0 else float("nan")
+    return ratio, lo_k / expected, hi_k / expected
+
+
 def internal_cv(ds: pd.DataFrame, cols) -> dict:
     folds = []
     gkf = GroupKFold(n_splits=5)
@@ -99,14 +112,23 @@ def main() -> None:
         p = fit_predict(t_train, t_test, cols)
         temporal = metrics(y_test, p)
         lo, hi, n_boot = bootstrap_auc_ci(t_test, p)
-        results[name] = (internal, temporal)
         internal_rows.append(
             f"| {name} | {internal['auc']:.3f} | {internal['brier']:.4f} | {internal['ece']:.4f} |")
         temporal_rows.append(
             f"| {name} | {temporal['auc']:.3f} ({lo:.3f} to {hi:.3f}) | {temporal['brier']:.4f} | "
             f"{temporal['ece']:.4f} | {temporal['events']} | {p.sum():.1f} |")
+        results[name] = (internal, temporal, p)
 
-    full_ok = results["full"][1]["ece"] <= ECE_PROPOSED
+    cal_lines = []
+    for name in MODELS:
+        p_obs = int(y_test.sum())
+        p_exp = float(results[name][2].sum())
+        ratio, lo, hi = oe_ratio_ci(p_obs, p_exp)
+        verdict = ("not shown to be miscalibrated" if lo <= 1.0 <= hi
+                   else ("under-predicts events" if lo > 1.0 else "over-predicts events"))
+        cal_lines.append(
+            f"- {name}: observed {p_obs}, expected {p_exp:.1f}, O/E {ratio:.2f} "
+            f"(95 % {lo:.2f} to {hi:.2f}): {verdict}.")
     lines = [
         "# Type 2 diabetes: next-visit loss of control",
         "",
@@ -130,15 +152,17 @@ def main() -> None:
         "|---|---|---|---|---|---|",
         *temporal_rows,
         "",
-        f"Calibration threshold (PROPOSED, pending sign-off): temporal ECE <= {ECE_PROPOSED}. "
-        f"Full model temporal ECE {results['full'][1]['ece']:.4f}: "
-        f"{'meets' if full_ok else 'does not meet'} the threshold. With "
-        f"{int(y_test.sum())} test events, read this with the observed vs expected column.",
+        "## Calibration (observed vs expected, temporal test)",
+        "",
+        *cal_lines,
+        "",
+        "Primary model: hba1c_only. The full model has higher AUC, but its calibration "
+        "is reviewed before it is used. ECE is shown in the table for reference only.",
         "",
         "## Notes",
         "",
         "- Synthea's HbA1c dynamics are simulated. These results check the pipeline, not clinical skill.",
-        "- Events are rare, so the intervals are wide and the calibration check is weak.",
+        "- Events are rare, so the intervals are wide. The O/E interval is the calibration gate.",
         "- Persistence is not reported: all rows are controlled at visit k.",
         "- External validation is not yet run for this condition.",
     ]

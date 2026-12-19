@@ -18,6 +18,8 @@ PAGES = [
     ("Phase 4: External validation (California)", "phase4_external.md"),
     ("Phase 4: Bootstrap confidence intervals", "phase4_ci.md"),
     ("Phase 5: BP forecasting", "phase5_forecast.md"),
+    ("Diabetes: HbA1c loss-of-control validation (15k)", "t2d_validation.md"),
+    ("Diabetes: feature drift", "t2d_feature_drift.md"),
     ("Data quality", "data_quality.md"),
 ]
 

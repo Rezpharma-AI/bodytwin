@@ -84,3 +84,9 @@ def hba1c(req: Request) -> dict:
 @app.post("/v1/predict/bp-control", dependencies=[Depends(auth)])
 def bp(req: Request) -> dict:
     return _predict("bp-control", req)
+
+
+@app.get("/_stcore/health")
+def health_alias() -> dict:
+    """Same path the Streamlit service uses, so one railway.json healthcheck fits both."""
+    return {"ok": True}

@@ -1,0 +1,69 @@
+{
+  "version": "0.1.0",
+  "created": "2026-12-19T23:05:52.327368+00:00",
+  "sklearn": "1.10.0",
+  "synthetic_data_only": true,
+  "tasks": {
+    "hba1c-loss-of-control": {
+      "primary": "hba1c_only",
+      "rows": 2217,
+      "models": {
+        "hba1c_only": {
+          "file": "hba1c-loss-of-control__hba1c_only.joblib",
+          "features": [
+            "hba1c"
+          ],
+          "sha256": "9ec380a1619d39d07b020f932f8aa1b61c972a72f20e32e041b9d5adcff22743"
+        },
+        "full": {
+          "file": "hba1c-loss-of-control__full.joblib",
+          "features": [
+            "hba1c",
+            "hba1c_prev",
+            "hba1c_mean_hist",
+            "visit_idx",
+            "days_since_first",
+            "age",
+            "bmi",
+            "egfr",
+            "sbp",
+            "dbp",
+            "antidiab_count"
+          ],
+          "sha256": "c4f76a8332208dfa8ca69bc45430f7cc49a14f3023d9d681035d8b968a8ec7dd"
+        }
+      }
+    },
+    "bp-control": {
+      "primary": "full",
+      "rows": 3835,
+      "models": {
+        "bp_only": {
+          "file": "bp-control__bp_only.joblib",
+          "features": [
+            "sbp",
+            "dbp"
+          ],
+          "sha256": "4a08da8d9bffd2faaa5ef262ca67eecc8239d499f7f3826ed5ac0b1cfb02c4b7"
+        },
+        "full": {
+          "file": "bp-control__full.joblib",
+          "features": [
+            "sbp",
+            "dbp",
+            "controlled",
+            "visit_idx",
+            "sbp_mean_hist",
+            "dbp_mean_hist",
+            "days_since_first",
+            "age",
+            "bmi",
+            "egfr",
+            "antihtn_count"
+          ],
+          "sha256": "ce1ff6070b6354d42727d7e3edce019e0946d8cb51c05734965b70ed6be3060b"
+        }
+      }
+    }
+  }
+}

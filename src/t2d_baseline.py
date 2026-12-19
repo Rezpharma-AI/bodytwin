@@ -2,7 +2,8 @@
 
 Target : loss of control (see t2d_dataset.py). Persistence is not defined here: every
          row is controlled at visit k, so it would predict a constant.
-Models : hba1c_only (current HbA1c), full (all features).
+Models : hba1c_only (current HbA1c), full (all features), full_no_time (full minus
+         visit_idx and days_since_first: a check on whether follow-up length drives the gap).
 Internal : 5-fold GroupKFold by patient.
 Temporal : train on rows whose label is known before the cutoff (80th percentile of
            as_of); test on rows with as_of >= cutoff.
@@ -35,7 +36,8 @@ REPORTS = Path("reports")
 HBA1C_ONLY = ["hba1c"]
 FULL = ["hba1c", "hba1c_prev", "hba1c_mean_hist", "visit_idx",
         "days_since_first", "age", "bmi", "egfr", "sbp", "dbp", "antidiab_count"]
-MODELS = {"hba1c_only": HBA1C_ONLY, "full": FULL}
+FULL_NO_TIME = [c for c in FULL if c not in ("visit_idx", "days_since_first")]
+MODELS = {"hba1c_only": HBA1C_ONLY, "full": FULL, "full_no_time": FULL_NO_TIME}
 CUTOFF_Q = 0.8
 ECE_PROPOSED = 0.05
 SEED = 42
@@ -157,7 +159,8 @@ def main() -> None:
         *cal_lines,
         "",
         "Primary model: hba1c_only. The full model has higher AUC, but its calibration "
-        "is reviewed before it is used. ECE is shown in the table for reference only.",
+        "is reviewed before it is used. full_no_time tests whether follow-up length "
+        "(visit_idx, days_since_first) explains any gap. ECE is for reference only.",
         "",
         "## Notes",
         "",

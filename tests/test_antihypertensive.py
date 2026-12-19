@@ -42,3 +42,10 @@ def test_sacubitril_valsartan_is_excluded(display):
 ])
 def test_unrelated_or_empty_names_are_not_counted(display):
     assert is_antihypertensive(display) is False
+
+
+@pytest.mark.parametrize("display", [
+    "dorzolamide 20 MG/ML / timolol 5 MG/ML Ophthalmic Solution",
+])
+def test_ophthalmic_products_are_excluded(display):
+    assert is_antihypertensive(display) is False

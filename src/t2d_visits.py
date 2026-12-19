@@ -19,7 +19,9 @@ SILVER = Path("data/silver")
 
 T2D_SNOMED = "44054006"
 HBA1C = "4548-4"
-PLAUSIBLE_HBA1C = (3.0, 20.0)
+# Lower bound 2.0 %: the lowest observed value is 2.26 %, so this removes only impossible
+# values. The first version used 3.0 %, which excluded 20 % of rows.
+PLAUSIBLE_HBA1C = (2.0, 20.0)
 TARGET_HBA1C_LT = 7.0
 
 

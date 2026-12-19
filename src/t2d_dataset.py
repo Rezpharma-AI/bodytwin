@@ -2,7 +2,8 @@
 
 Unit   : visit k of a diabetic patient that has a visit k+1.
 as_of  : time of visit k. Every feature uses only information with time <= as_of.
-label  : HbA1c controlled at visit k+1 (HbA1c < 7.0 %). PROPOSED threshold.
+label  : loss of control at visit k+1 (1 = HbA1c >= 7.0 %). Only visits that are
+         controlled at visit k (HbA1c < 7.0 %) are kept. PROPOSED threshold.
 
 Writes:
   data/silver/t2d_dataset.parquet
@@ -47,7 +48,7 @@ def build() -> pd.DataFrame:
     v["hba1c_prev"] = g["hba1c"].shift(1)
     v["hba1c_mean_hist"] = g["hba1c"].transform(lambda s: s.expanding().mean())
     v["days_since_first"] = (v["t_utc"] - g["t_utc"].transform("min")).dt.days
-    v["label"] = g["controlled"].shift(-1)
+    v["label"] = 1 - g["controlled"].shift(-1)
     v["label_time"] = utc(g["t_utc"].shift(-1))
 
     obs = pd.read_parquet(SILVER / "observations_harmonized.parquet")
@@ -82,7 +83,7 @@ def build() -> pd.DataFrame:
         counts.append(0 if s is None else int((s <= t).sum()))
     v["antidiab_count"] = counts
 
-    out = v[v["label"].notna()].copy()
+    out = v[(v["controlled"] == 1) & v["label"].notna()].copy()
     out["label"] = out["label"].astype(int)
     return out[FEATURE_COLS].reset_index(drop=True)
 
@@ -94,6 +95,7 @@ def main() -> None:
     manifest = {
         "version": VERSION,
         "built_utc": datetime.now(timezone.utc).isoformat(),
+        "target": "loss of control: HbA1c >= 7.0 % at next visit, among visits controlled at visit k",
         "rows": len(out),
         "patients": int(out["patient_ref"].nunique()),
         "label_base_rate": round(float(out["label"].mean()), 4),

@@ -16,6 +16,7 @@ def test_control_threshold_is_strictly_below_7(value, expected):
 
 @pytest.mark.parametrize("value, expected", [
     (5.5, True),
+    (2.5, True),   # observed minimum is 2.26 %
     (0.5, False),
     (85.0, False),   # mmol/mol values would be rejected, not mis-scored
     (float("nan"), False),

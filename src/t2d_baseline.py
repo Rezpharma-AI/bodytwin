@@ -1,6 +1,8 @@
 """Type 2 diabetes: baseline models with internal and temporal validation.
 
-Models : persistence (current control), hba1c_only (current HbA1c), full (all features).
+Models : hba1c_only (current HbA1c), full (all features).
+Target : loss of control (see t2d_dataset.py). Persistence is not defined here: every
+         row is controlled at visit k, so it would predict a constant.
 Internal : 5-fold GroupKFold by patient.
 Temporal : train on rows whose label is known before the cutoff (80th percentile of
            as_of); test on rows with as_of >= cutoff.
@@ -24,9 +26,9 @@ from calibration import ece
 SILVER = Path("data/silver")
 REPORTS = Path("reports")
 HBA1C_ONLY = ["hba1c"]
-FULL = ["hba1c", "hba1c_prev", "hba1c_mean_hist", "controlled", "visit_idx",
+FULL = ["hba1c", "hba1c_prev", "hba1c_mean_hist", "visit_idx",
         "days_since_first", "age", "bmi", "egfr", "sbp", "dbp", "antidiab_count"]
-MODELS = {"persistence": None, "hba1c_only": HBA1C_ONLY, "full": FULL}
+MODELS = {"hba1c_only": HBA1C_ONLY, "full": FULL}
 CUTOFF_Q = 0.8
 ECE_PROPOSED = 0.05
 
@@ -73,7 +75,7 @@ def main() -> None:
         "# Type 2 diabetes: next-visit HbA1c control",
         "",
         f"Rows: {len(ds)}, patients: {ds.patient_ref.nunique()}, "
-        f"label base rate (HbA1c < 7.0 %): {ds.label.mean():.3f}.",
+        f"loss-of-control rate (HbA1c >= 7.0 % at next visit): {ds.label.mean():.3f}.",
         f"Temporal cutoff: {cutoff}. Training rows: {len(t_train)}; test rows: {len(t_test)}.",
         "",
         "| Model | Internal AUC | Internal Brier | Internal ECE | Temporal AUC | Temporal Brier | Temporal ECE |",
@@ -102,6 +104,7 @@ def main() -> None:
         "## Notes",
         "",
         "- Synthea's HbA1c dynamics are simulated. These results check the pipeline, not clinical skill.",
+        "- Persistence is not reported: all rows are controlled at visit k.",
         "- External validation is not yet run for this condition.",
     ]
 

@@ -11,6 +11,7 @@ Writes:
 """
 import hashlib
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -18,6 +19,10 @@ import pandas as pd
 
 from antidiabetic import is_antidiabetic
 from build_dataset import latest_before, utc
+
+# Usage: python src\t2d_dataset.py [threshold]   (default 7.0; 8 gives the HbA1c >= 8 % target)
+THRESHOLD = 7.0
+SUFFIX = ""
 
 SILVER = Path("data/silver")
 BMI, EGFR = "39156-5", "33914-3"
@@ -30,6 +35,13 @@ FEATURE_COLS = [
     "controlled", "days_since_first", "age", "bmi", "egfr", "sbp", "dbp",
     "antidiab_count", "label", "label_time",
 ]
+
+
+def label_next_visit(v: pd.DataFrame, threshold: float):
+    """Next-visit HbA1c and the event HbA1c >= threshold (NaN when there is no next visit)."""
+    next_hba1c = v.groupby("patient_ref")["hba1c"].shift(-1)
+    label = (next_hba1c >= threshold).astype(float).where(next_hba1c.notna())
+    return next_hba1c, label
 
 
 def dataset_hash(df: pd.DataFrame) -> str:
@@ -48,7 +60,7 @@ def build() -> pd.DataFrame:
     v["hba1c_prev"] = g["hba1c"].shift(1)
     v["hba1c_mean_hist"] = g["hba1c"].transform(lambda s: s.expanding().mean())
     v["days_since_first"] = (v["t_utc"] - g["t_utc"].transform("min")).dt.days
-    v["label"] = 1 - g["controlled"].shift(-1)
+    v["next_hba1c"], v["label"] = label_next_visit(v, THRESHOLD)
     v["label_time"] = utc(g["t_utc"].shift(-1))
 
     obs = pd.read_parquet(SILVER / "observations_harmonized.parquet")
@@ -83,26 +95,26 @@ def build() -> pd.DataFrame:
         counts.append(0 if s is None else int((s <= t).sum()))
     v["antidiab_count"] = counts
 
-    out = v[(v["controlled"] == 1) & v["label"].notna()].copy()
+    out = v[(v["hba1c"] < THRESHOLD) & v["label"].notna()].copy()
     out["label"] = out["label"].astype(int)
     return out[FEATURE_COLS].reset_index(drop=True)
 
 
 def main() -> None:
     out = build()
-    out_path = SILVER / "t2d_dataset.parquet"
+    out_path = SILVER / f"t2d_dataset{SUFFIX}.parquet"
     out.to_parquet(out_path, index=False)
     manifest = {
         "version": VERSION,
         "built_utc": datetime.now(timezone.utc).isoformat(),
-        "target": "loss of control: HbA1c >= 7.0 % at next visit, among visits controlled at visit k",
+        "target": f"HbA1c >= {THRESHOLD:g} % at next visit, among visits with HbA1c < {THRESHOLD:g} % at visit k",
         "rows": len(out),
         "patients": int(out["patient_ref"].nunique()),
         "label_base_rate": round(float(out["label"].mean()), 4),
         "dataset_sha256": dataset_hash(out),
-        "threshold_note": "HbA1c < 7.0 % is PROPOSED, pending clinical sign-off.",
+        "threshold_note": f"{THRESHOLD:g} % threshold is PROPOSED, pending clinical sign-off.",
     }
-    manifest_path = SILVER / "t2d_manifest.json"
+    manifest_path = SILVER / f"t2d_manifest{SUFFIX}.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(json.dumps(manifest, indent=2))
     print(f"Written: {out_path}")
@@ -110,4 +122,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        THRESHOLD = float(sys.argv[1])
+        SUFFIX = f"_hba1c{THRESHOLD:g}"
     main()

@@ -17,6 +17,7 @@ Primary model: hba1c_only, pending review of the full model's temporal
 
 Writes reports/t2d_validation.md.
 """
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +31,10 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from calibration import ece
+
+# Usage: python src\t2d_baseline.py [threshold]   (must match the dataset built with t2d_dataset.py)
+THRESHOLD = 7.0
+SUFFIX = ""
 
 SILVER = Path("data/silver")
 REPORTS = Path("reports")
@@ -73,6 +78,8 @@ def bootstrap_auc_ci(test: pd.DataFrame, p: np.ndarray) -> tuple[float, float, i
         if y[idx].min() == y[idx].max():
             continue
         aucs.append(roc_auc_score(y[idx], p[idx]))
+    if not aucs:
+        return float("nan"), float("nan"), 0
     lo, hi = np.percentile(aucs, [2.5, 97.5])
     return float(lo), float(hi), len(aucs)
 
@@ -97,7 +104,7 @@ def internal_cv(ds: pd.DataFrame, cols) -> dict:
 
 
 def main() -> None:
-    ds = pd.read_parquet(SILVER / "t2d_dataset.parquet")
+    ds = pd.read_parquet(SILVER / f"t2d_dataset{SUFFIX}.parquet")
     for c in ["as_of", "label_time"]:
         ds[c] = pd.to_datetime(ds[c], utc=True)
     ds = ds.sort_values(["as_of", "patient_ref"]).reset_index(drop=True)
@@ -132,10 +139,10 @@ def main() -> None:
             f"- {name}: observed {p_obs}, expected {p_exp:.1f}, O/E {ratio:.2f} "
             f"(95 % {lo:.2f} to {hi:.2f}): {verdict}.")
     lines = [
-        "# Type 2 diabetes: next-visit loss of control",
+        f"# Type 2 diabetes: next-visit HbA1c >= {THRESHOLD:g} %",
         "",
-        "Target: HbA1c >= 7.0 % at the next visit, among visits controlled now (HbA1c < 7.0 %). "
-        "The 7.0 % threshold is PROPOSED, pending clinical sign-off.",
+        f"Target: HbA1c >= {THRESHOLD:g} % at the next visit, among visits with HbA1c < {THRESHOLD:g} % now. "
+        f"The {THRESHOLD:g} % threshold is PROPOSED, pending clinical sign-off.",
         "",
         f"Rows: {len(ds)}, patients: {ds.patient_ref.nunique()}, "
         f"events: {int(ds.label.sum())} (rate {ds.label.mean():.4f}).",
@@ -171,11 +178,14 @@ def main() -> None:
     ]
 
     REPORTS.mkdir(exist_ok=True)
-    out = REPORTS / "t2d_validation.md"
+    out = REPORTS / f"t2d_validation{SUFFIX}.md"
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nWritten: {out}")
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        THRESHOLD = float(sys.argv[1])
+        SUFFIX = f"_hba1c{THRESHOLD:g}"
     main()

@@ -4,3 +4,6 @@ numpy
 pyarrow
 tabulate
 streamlit>=1.50
+fastapi
+uvicorn
+joblib

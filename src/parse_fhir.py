@@ -8,10 +8,13 @@ patient, time, LOINC code and value) are kept and flagged 'duplicate' on every
 occurrence after the first, per framework Section 4.5.
 """
 import json
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 BRONZE = Path("data/bronze/fhir")
 SILVER = Path("data/silver")
@@ -19,6 +22,14 @@ SILVER.mkdir(parents=True, exist_ok=True)
 
 VALUE_KEYS = ("valueQuantity", "valueCodeableConcept", "valueString")
 DUP_KEY = ["patient_ref", "effective_time", "loinc_code", "value_num", "value_coded"]
+COLUMNS = [
+    "observation_id", "parent_id", "patient_ref", "encounter_ref", "effective_time",
+    "status", "loinc_code", "display", "all_codes_json", "value_num", "unit_display",
+    "unit_ucum", "value_string", "value_coded", "value_coded_code", "source_file",
+    "ingested_at", "qc_flags",
+]
+# Fixed schema so every batch writes the same column types.
+SCHEMA = pa.schema([(c, pa.float64() if c == "value_num" else pa.string()) for c in COLUMNS])
 
 
 def loinc_coding(code_obj: dict) -> dict:
@@ -102,7 +113,11 @@ def iter_observations(bundle: dict):
 
 
 def flag_duplicates(df: pd.DataFrame) -> pd.DataFrame:
-    """Flag repeat measurements after the first occurrence. Rows are kept."""
+    """Flag repeat measurements after the first occurrence. Rows are kept.
+
+    Called once per patient bundle. DUP_KEY includes patient_ref and every bundle
+    holds one patient, so no duplicate can span two bundles.
+    """
     flags = df["qc_flags"].fillna("")
     elig = ~flags.str.contains("panel_container") & df["loinc_code"].notna()
     repeats = df[elig].duplicated(DUP_KEY, keep="first")
@@ -119,24 +134,42 @@ def main() -> None:
     if not files:
         raise SystemExit(f"No FHIR bundles found in {BRONZE}. Run Synthea or make_fhir.py first.")
 
-    rows = []
-    for f in files:
-        bundle = json.loads(f.read_text(encoding="utf-8"))
-        for obs in iter_observations(bundle):
-            rows.extend(parse_observation(obs, f.name, ingested_at))
-
-    df = flag_duplicates(pd.DataFrame(rows))
     out = SILVER / "observations.parquet"
-    df.to_parquet(out, index=False)
+    n_rows = n_parents = n_components = n_encounter = 0
+    loincs: set = set()
+    flags: Counter = Counter()
+
+    # Write one patient bundle at a time, so memory does not grow with the cohort.
+    with pq.ParquetWriter(out, SCHEMA) as writer:
+        for f in files:
+            bundle = json.loads(f.read_text(encoding="utf-8"))
+            rows = []
+            for obs in iter_observations(bundle):
+                rows.extend(parse_observation(obs, f.name, ingested_at))
+            if not rows:
+                continue
+
+            df = pd.DataFrame(rows, columns=COLUMNS)
+            df["value_num"] = pd.to_numeric(df["value_num"], errors="coerce").astype("float64")
+            df = flag_duplicates(df)
+            writer.write_table(pa.Table.from_pandas(df, schema=SCHEMA, preserve_index=False))
+
+            n_rows += len(df)
+            n_parents += int(df.parent_id.isna().sum())
+            n_components += int(df.parent_id.notna().sum())
+            n_encounter += int(df.encounter_ref.notna().sum())
+            loincs.update(df.loinc_code.dropna().unique())
+            flags.update(df["qc_flags"].replace("", "ok").value_counts().to_dict())
 
     print(f"Bundles read:          {len(files)}")
-    print(f"Rows written:          {len(df)}")
-    print(f"  parents:             {df.parent_id.isna().sum()}")
-    print(f"  components:          {df.parent_id.notna().sum()}")
-    print(f"Rows with encounter:   {df.encounter_ref.notna().sum()}")
-    print(f"Distinct LOINC codes:  {df.loinc_code.nunique()}")
+    print(f"Rows written:          {n_rows}")
+    print(f"  parents:             {n_parents}")
+    print(f"  components:          {n_components}")
+    print(f"Rows with encounter:   {n_encounter}")
+    print(f"Distinct LOINC codes:  {len(loincs)}")
     print("QC flags:")
-    print(df["qc_flags"].replace("", "ok").value_counts().head(10).to_string())
+    for flag, count in flags.most_common(10):
+        print(f"  {flag:<40} {count}")
     print(f"Written: {out}")
 
 

@@ -44,7 +44,8 @@ ATC_ANTIHYPERTENSIVES = {"C02", "C03", "C07", "C08", "C09"}
 # Explicit exclusions: matched by the pattern but NOT counted as antihypertensives
 # for this cohort. Kept small and auditable.
 #   sacubitril -> Entresto (ARNI), indicated for HFrEF, not essential HTN.
-EXCLUDE_ANTIHYPERTENSIVE_PATTERN = re.compile(r"sacubitril", re.IGNORECASE)
+#   ophthalmic products (e.g. timolol eye drops for glaucoma) are not antihypertensives.
+EXCLUDE_ANTIHYPERTENSIVE_PATTERN = re.compile(r"sacubitril|ophthalmic", re.IGNORECASE)
 
 
 def is_antihypertensive(display) -> bool:

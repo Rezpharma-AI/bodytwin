@@ -183,9 +183,13 @@ No proposed threshold covers plausibility. One is needed.
 - Timestamps are compared by local calendar date for birth checks and converted
   to UTC for ordering.
 - eGFR: only the indexed unit (mL/min/{1.73_m2}) is used in features. Run A
-  excluded 1,870 unindexed rows. Run B and California counts not measured.
-- Glucose appears under two LOINC codes (blood, serum). They are not merged.
-  Re-verify against the 302 codes in Run B.
+  excluded 1,870 unindexed rows. On Run B, harmonize_units rejected 56,018 of
+  239,927 eGFR rows; that is a population-wide count, not a cohort exclusion.
+  The cohort-level and California counts are not measured.
+- Glucose appears under four LOINC codes: 2339-0 (blood, mass/volume), 2345-7
+  (serum or plasma, mass/volume), 25428-4 (urine, presence, test strip) and
+  5792-7 (urine, mass/volume, test strip). Run B row counts: 153,816, 97,475,
+  112,682 and 112,572 (total 476,545). Display names were read from the data. They are not merged, and no model feature uses glucose.
 - Antihypertensive attribution is centralized in `is_antihypertensive`
   (`extract_clinical.py`). Sacubitril/valsartan (Entresto, an ARNI, indicated for
   HFrEF) is excluded. `build_dataset.py` and `leakage_checks.py` both use it.
@@ -682,11 +686,9 @@ not show Synthea regeneration is reproducible (time-based clinician seed).
 
 ## Open items (block sign-off, not engineering)
 
-1. Glucose: the glucose-display rows (476,545) split over LOINC 2339-0, 25428-4,
-   5792-7 and 2345-7. Earlier text said "four codes, two blood and two
-   serum/plasma", which I believe is wrong (25428-4 and 5792-7 are likely urine
-   codes). Verify with a groupby on `loinc_code` and `display`, and correct the
-   document; no model feature uses glucose.
+1. Glucose: resolved. Four codes verified on Run B (two blood or serum/plasma, two
+   urine; counts in Data handling decisions). No action left except to keep the
+   codes unmerged.
 2. eGFR: Run B has 239,927 rows in two units, 183,909 indexed
    (mL/min/{1.73_m2}) and 56,018 unindexed (mL/min). The 56,018 is a
    population-wide count of rows rejected by harmonize_units, not a cohort
@@ -696,22 +698,23 @@ not show Synthea regeneration is reproducible (time-based clinician seed).
    flagged 54 readings below 50 in 7 patients; Run B keeps 2,055 in 158 and
    California 953 in 66 (code: `PLAUSIBLE` in `hypertension_control.py`, review
    threshold `LOW_DBP_REVIEW` 50).
-4. UCUM criterion: sign off the 190 exception rows (Run B) and 58 (California) or
-   revise the threshold.
+4. UCUM criterion: sign off the 190 exception rows (Run B) or revise the threshold.
+   California: the quality report gives UCUM valid 99.9979% (about 96 rows of
+   4,590,697 by arithmetic). The 58 figure matches the LOINC rate (99.9987%), so
+   it is 58 unmapped rows, not UCUM exceptions. Confirm both counts in the report.
 5. Practical-significance threshold and pass criteria for Phase 3, 3b and 5: define
    the smallest gain that would count as useful, before looking at new results.
    Currently none exists.
-6. California rows dated after the run reference date 2026-12-20: the quality
-   report shows a maximum effective time of 2026-12-23. Count rows after
-   2026-12-20 and check whether any enter the model dataset (no effect on results
-   expected).
+6. California rows dated after the run reference date 2026-12-20: exactly 1 row,
+   effective 2026-12-23 06:00:26 UTC (the maximum). Check whether that row enters
+   the model dataset; with one row, no effect on results is expected.
 7. Phase 5: confirm the evaluation labels and add intervals for the MAE gains.
 
 Resolved: hypertension cohort size on Run B (3,997 of 17,239, 23.2%); paired and
 bootstrap comparison (Phase 3); California external cohort (6,747 patients,
 17 of 17 checks pass); California generation settings (Compare-Object: no
 differences from Synthea defaults); California data quality report (4,590,697
-rows, LOINC mapped 99.9987%, UCUM valid 99.9979% with 58 exceptions, 282 LOINC
+rows, LOINC mapped 99.9987%, UCUM valid 99.9979%, 58 rows outside the LOINC map, 282 LOINC
 codes, 1,404 duplicate groups of which 30 span encounters, 39 of 183,878 BP
 readings out of bounds); Phase 5 and transition re-runs on Run B; pipeline
 reproducibility from Bronze.
@@ -744,10 +747,9 @@ reproducibility from Bronze.
 
 - Propose pass criteria with a practical-significance threshold before looking at
   new results (open item 5).
-- Resolve open items 1, 2, 4, 6 and 7.
-- Update the README: reproduction order must include hypertension_control.py and
-  extract_clinical.py, record the two reference hashes above, and verify the
-  commit referenced as 3d41a0e (`git cat-file -t`).
+- Resolve open items 2, 4, 6 and 7.
+- README updated: full reproduction order, reference hashes. The commit it cited
+  (3d41a0e...) does not exist in the repository and was removed.
 - Decide whether to continue with transition-focused targets or BP-change
   targets, using `margin` as the baseline for any such target.
 
@@ -801,3 +803,7 @@ reproducibility from Bronze.
   population-wide count of unindexed-unit rows.
 - Advice to prioritise accuracy over AUC for a roughly 10% event was backwards:
   accuracy mostly reflects the base rate, so rank metrics are the more informative.
+- The README cited commit 3d41a0ee... as the reproducible state. It is not a valid
+  object in the repository. Replaced by the two reference hashes.
+- The glucose line "four codes, two blood and two serum/plasma" was wrong. The
+  codes are two blood or serum/plasma and two urine.

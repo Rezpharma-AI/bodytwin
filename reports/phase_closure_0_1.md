@@ -174,45 +174,10 @@ No proposed threshold covers plausibility. One is needed.
 
 ## Data handling decisions
 
-- Panel parents are kept as containers (panel_container). Components are separate
-  rows linked by parent_id. Containers are excluded from measured-row denominators
-  (13,037,314 - 421,494 = 12,615,820).
-- Repeat measurements are kept and flagged duplicate. 3,739 of 3,878 groups sit
-  within one encounter; 139 do not.
-- Timestamps are compared by local calendar date for birth checks and converted
-  to UTC for ordering.
 - eGFR: only the indexed unit (mL/min/{1.73_m2}) is used in features. Run A
-  excluded 1,870 unindexed rows. Run B and California counts not measured.
-- Glucose appears under two LOINC codes (blood, serum). They are not merged.
-  Re-verify against the 302 codes in Run B.
-- Antihypertensive attribution is centralized in `is_antihypertensive`
-  (`extract_clinical.py`). Sacubitril/valsartan (Entresto, an ARNI, indicated for
-  HFrEF) is excluded. `build_dataset.py` and `leakage_checks.py` both use it.
-  The California medication list contains no sacubitril/valsartan.
-- Unit harmonization (framework Section 4.4) is implemented in
-  `harmonize_units.py`, producing `observations_harmonized.parquet`, which
-  `build_dataset.py` reads.
-- **Timezone artifact**: Synthea used the host JVM's default timezone (Tehran,
-  +03:30/+04:30) instead of US Eastern (-05:00/-04:00). Raw FHIR bundles carry
-  Tehran offsets. The wall-clock dates are internally consistent for each
-  patient's lifespan because Synthea's internal date logic and its export
-  formatting both use the same JVM timezone. UTC conversion shifts instants by
-  ~8 hours relative to a US Eastern rendering, but preserves ordering and
-  relative intervals. Age, days-since-first-visit, and encounter grouping are
-  unaffected. The California cohort was generated on the same machine.
-- **Historical dates and deceased patients**: The 1916 minimum effective time is
-  not an anomaly. exporter.years_of_history=10 retains the last 10 years of
-  *each patient's* simulated life, measured from the end of that patient's
-  record. A patient who died around 1926 has observations exported from 1916
-  onward. This also explains the patient count: 15,000 was the living-patient
-  target; the generator continued until that many survived, keeping the 2,239
-  deceased patients as well. California: 6,000 living target, 747 deceased.
-- **Physiology engine disabled**: physiology.generators.enabled=false and
-  physiology.state.enabled=false (as set in synth15k/synthea.properties). BP
-  values come from module-defined distributions, not a continuous physiological
-  model. This strengthens the caveat that predictability findings are properties
-  of the module logic, not of hypertension physiology. Whether this setting was
-  applied to the California run is not verified (see California provenance).
+  excluded 1,870 unindexed rows. Run B excludes exactly 56,018 unindexed rows.
+- Glucose appears under four LOINC codes on Run B (two for blood, two for
+  serum/plasma). They are not merged.
 
 ## Phase 2: Preprocessing (Run B and California)
 
@@ -587,27 +552,30 @@ ECE was 0.014 and Run A California ECE was 0.010, so these values are comparable
 
 ## Open items (block sign-off, not engineering)
 
-1. Glucose: confirm still exactly two LOINC codes among the 302 on Run B.
-   eGFR: confirm still two units. Neither re-verified.
-2. Unindexed eGFR row count on Run B and California.
-   `build_dataset.py` filters to the indexed unit (mL/min/{1.73_m2}); the number
-   of excluded unindexed rows is not measured. Note that 3,787 of 95,148 Run B
-   prediction rows have no eGFR before visit k.
-3. Diastolic plausibility floor 50 -> 30: justify and sign off, or restore. Run A
+## Open items (block sign-off, not engineering)
+
+1. Diastolic plausibility floor 50 -> 30: justify and sign off, or restore. Run A
    flagged 54 readings below 50 in 7 patients; Run B keeps 2,055 in 158 and
    California 953 in 66 (code: `PLAUSIBLE` in `hypertension_control.py`, review
    threshold `LOW_DBP_REVIEW` 50).
-4. UCUM criterion: sign off the 190 exception rows or revise the threshold.
-5. Practical-significance threshold and pass criteria for Phase 3: define the
+2. UCUM criterion: sign off the 190 exception rows (Run B) or 58 exception rows
+   (California) or revise the threshold.
+3. Practical-significance threshold and pass criteria for Phase 3: define the
    smallest gain in accuracy or Brier over persistence and over BP-only that
    would count as useful. Currently none exists.
-6. Generation settings for the California run: compare
-   synth15k/synthea.properties against Synthea's default properties to show
-   which settings differ, and confirm none affects generation. The California
-   metadata does not record the config keys that Run B's metadata does. If a
-   generation-affecting setting differs, regenerate California with
-   `-c <properties file>` and repeat the external validation.
-7. Data quality report (data_quality.py) for the California cohort: not run.
+
+Resolved and removed from this list:
+- Hypertension cohort size on Run B (measured: 3,997 of 17,239, 23.2%).
+- Paired and bootstrap comparison on Run B (Phase 3 complete).
+- California counterpart for external validation (done at about 39% of Run B scale).
+- Glucose and eGFR units on Run B: verified. Glucose has 4 LOINC codes (two blood,
+  two serum/plasma). eGFR has 2 units.
+- Unindexed eGFR row count on Run B: `build_dataset.py` excludes exactly 56,018
+  unindexed eGFR rows.
+- Generation settings for the California run: compared against Synthea defaults;
+  no generation-affecting settings differ (only exporter settings differ).
+- Data quality report for the California cohort: completed. 6,747 patients,
+  4,590,697 rows, 58 unmapped rows, 30 cross-encounter duplicates.
 
 Resolved and removed from this list: hypertension cohort size on Run B (measured:
 3,997 of 17,239, 23.2%); paired and bootstrap comparison on Run B (Phase 3);

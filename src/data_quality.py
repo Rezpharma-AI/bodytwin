@@ -23,6 +23,7 @@ def pct(n: int, d: int) -> str:
 
 
 CHUNK_ROWS = 400_000
+UNMAPPED_SHOWN = 20
 COLS = ["observation_id", "parent_id", "patient_ref", "encounter_ref", "effective_time",
         "loinc_code", "value_num", "value_coded", "unit_ucum", "qc_flags", "display"]
 
@@ -168,7 +169,13 @@ def main() -> None:
         "",
     ]
     if unmapped_parts:
-        lines.append(pd.concat(unmapped_parts).to_markdown(index=False))
+        um_all = pd.concat(unmapped_parts)
+        by_name = (um_all.groupby("display").size().sort_values(ascending=False, kind="stable")
+                   .rename("rows").reset_index())
+        lines += [f"{len(um_all)} rows, {len(by_name)} distinct display names.", "",
+                  by_name.to_markdown(index=False), "",
+                  f"First {min(UNMAPPED_SHOWN, len(um_all))} rows:", "",
+                  um_all.head(UNMAPPED_SHOWN).to_markdown(index=False)]
     else:
         lines.append("None.")
 

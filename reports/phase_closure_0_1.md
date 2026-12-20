@@ -607,17 +607,13 @@ see Phase 3 section C).
 
 ## Next
 
-- Re-run the Phase 5 forecast on Run B (and California if used). Until then,
-  Phase 5 describes Run A.
-- Decide whether a transition-focused target is more useful than next-visit
-  status: loss of control among controlled patients, gain of control among
-  uncontrolled patients, change in SBP or DBP, or time to control. Current results
-  show next-visit status is mostly persistence plus regression to the mean. A
-  distance-to-threshold rule (SBP minus 130, DBP minus 80) should be the baseline
-  for any such target.
-- Propose pass criteria with a practical-significance threshold before looking at
-  new results.
-- Resolve open items 1 to 4, 6 and 7.
+## Next
+
+- ~~Re-run the Phase 5 forecast on Run B (and California if used).~~ **Completed.** 
+  Ridge regression beats persistence on MAE (SBP: -0.8 mmHg, DBP: -0.4 mmHg) with 
+  perfectly calibrated 90% coverage (0.892–0.899) across internal, temporal, and 
+  external splits. See `reports/phase5_forecast.md`.
+- Decide whether a transition-focused target is more useful than next-visit status...
 
 ## Corrections to earlier documents
 

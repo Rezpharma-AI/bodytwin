@@ -1,19 +1,20 @@
 {
-  "version": "0.1.0",
-  "created": "2026-12-19T23:05:52.327368+00:00",
-  "sklearn": "1.10.0",
+  "version": "0.2.0",
+  "created": "2026-12-20T11:33:41.385747+00:00",
+  "sklearn": "1.9.0",
   "synthetic_data_only": true,
   "tasks": {
     "hba1c-loss-of-control": {
       "primary": "hba1c_only",
-      "rows": 2217,
+      "version": "0.2.0",
+      "rows": 44480,
       "models": {
         "hba1c_only": {
           "file": "hba1c-loss-of-control__hba1c_only.joblib",
           "features": [
             "hba1c"
           ],
-          "sha256": "9ec380a1619d39d07b020f932f8aa1b61c972a72f20e32e041b9d5adcff22743"
+          "sha256": "a995602c06dd8862c79c4a4157fad5cb51f949493e28b58ba620fdea23bd526d"
         },
         "full": {
           "file": "hba1c-loss-of-control__full.joblib",
@@ -30,7 +31,7 @@
             "dbp",
             "antidiab_count"
           ],
-          "sha256": "c4f76a8332208dfa8ca69bc45430f7cc49a14f3023d9d681035d8b968a8ec7dd"
+          "sha256": "a0363063ae9485bf08510eacc0d2c2028f2f5b01a80ed12fc84c24533790dcf1"
         }
       }
     },
@@ -63,7 +64,8 @@
           ],
           "sha256": "ce1ff6070b6354d42727d7e3edce019e0946d8cb51c05734965b70ed6be3060b"
         }
-      }
+      },
+      "version": "0.1.0"
     }
   }
 }

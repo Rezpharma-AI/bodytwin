@@ -66,7 +66,7 @@ def _predict(task: str, req: Request) -> dict:
     if np.isnan(row).all():
         raise HTTPException(422, f"provide at least one of {cols}")
     risk = float(_models[(task, name)].predict_proba(row)[0, 1])
-    return {"risk": risk, "model": name, "model_version": _manifest["version"],
+    return {"risk": risk, "model": name, "model_version": t.get("version", _manifest["version"]),
             "model_sha256": t["models"][name]["sha256"],
             "synthetic_data_only": True, "disclaimer": DISCLAIMER}
 

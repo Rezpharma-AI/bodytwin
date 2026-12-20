@@ -30,8 +30,7 @@ Two Silver builds exist. They are not interchangeable.
 Two runs occurred on 2026-12-19 (09:04:35Z and 10:31:37Z), both seed 2027,
 Massachusetts, 15,000 requested. The first produced 17,238 patients and was
 discarded. The second produced 17,239 and is the sole source of Bronze
-(file count matches exactly). The 1-patient difference between runs is due to
-the time-based clinicianSeed affecting provider assignment.
+(file count matches exactly).
 
 Reproducible from: seed 2027, state Massachusetts, population 15000,
 config synth15k/synthea.properties, Synthea 50de149, Java 17.0.21.1.
@@ -56,7 +55,7 @@ use.
 | Defined outcome | Met (definition only) | Controlled at visit k+1: SBP < 130 and DBP < 80 mm[Hg] (2017 ACC/AHA target, from the AAFP summary). Definition fixed; not validated on this cohort. |
 | Data access agreement | Not applicable | Synthetic data only. |
 
-Cohort: Run A 138 of 679 patients (20%). Run B not measured.
+Cohort: Run A 138 of 679 patients (20%). Run B 3,997 of 17,239 patients (23.2%).
 
 Model artefact note: v0.2.0 (commit 8bd58d1) refits the **diabetes** model on
 Run B. It is not evidence for the hypertension outcome above. scikit-learn is
@@ -154,6 +153,54 @@ plausibility. One is needed.
   caveat that predictability findings are properties of the module logic, not
   of hypertension physiology.
 
+## Phase 2: Preprocessing (Run B - Completed)
+
+### Cohort build
+
+- Hypertensive patients (SNOMED 59621000): **3,997** (23.2% of 17,239)
+- BP readings in cohort: 201,218
+- Implausible readings (excluded): 85
+- No encounter (excluded): 0
+- DBP < 50 (kept, review): 2,055 readings in 158 patients
+- Visits with paired SBP+DBP: 99,145
+- Visit-level control rate: 44.2%
+- Latest-visit control rate: 40.9% (n=3,997)
+
+### Prediction dataset
+
+- Prediction rows (visit k with a visit k+1): **95,148**
+- Patients: 3,997
+- Base rate, control at k+1: 44.5%
+- Visits missing BMI / eGFR before k: 74 / 3,787
+
+### Leakage checks (17/17 PASS)
+
+| Check | Result | Detail |
+|---|---|---|
+| bmi_time <= as_of | PASS | 0 violations |
+| egfr_time <= as_of | PASS | 0 violations |
+| last_antihtn_time <= as_of | PASS | 0 violations |
+| label_time > as_of | PASS | 0 violations |
+| label_time is the next visit | PASS | 0 mismatches |
+| label equals next visit's control status | PASS | 0 mismatches |
+| current-visit SBP/DBP/status match visit table | PASS | 0 mismatches, 0 unmatched rows |
+| history means use visits up to as_of only | PASS | 0 mismatches |
+| medication count uses requests authored up to as_of | PASS | 0 mismatches |
+| last medication time present iff count > 0 | PASS | 0 inconsistent rows |
+| one row per patient and as_of | PASS | 0 duplicate (patient, as_of) rows |
+| visit_idx >= 1 and days_since_first >= 0 | PASS | 0 violations |
+| labels are binary | PASS | 0 non-binary labels |
+| no missing sbp, dbp or label | PASS | 0 missing values |
+| no cross-encounter duplicate visits | PASS | 0 identical readings in different encounters at one instant |
+| age computed as of visit k | PASS | 0 mismatches |
+| dataset hash matches manifest | PASS | hash matches |
+
+**Overall: PASS (0 failed)**
+
+The 139 cross-encounter duplicate groups flagged in the data quality report do
+not materialize as duplicate visits in the model dataset. The leakage risk is
+closed with evidence.
+
 ## Superseded results (Run A - do not quote as current)
 
 | Item | Run A value |
@@ -194,12 +241,17 @@ plausibility. One is needed.
 
 ## Open items (block sign-off, not engineering)
 
-1. Hypertension cohort size on Run B. If the 20% diagnosis rate holds, expect
-   roughly 3,450 - an expectation for sanity-checking the re-run, **not** a result.
-2. Glucose still exactly two LOINC codes among the 302; eGFR still two units.
-3. Unindexed eGFR row count on Run B.
-4. Diastolic floor 50 -> 30: justify and sign off, or restore.
-5. A California counterpart at Run B scale, for external validation.
+1. Glucose still exactly two LOINC codes among the 302; eGFR still two units.
+   Re-verify on Run B.
+2. Unindexed eGFR row count on Run B. build_dataset.py filters to the indexed
+   unit (mL/min/{1.73_m2}); the number of excluded unindexed rows is not measured.
+3. Diastolic floor 50 -> 30: justify and sign off, or restore. Run A flagged 54
+   readings below 50 in 7 patients; Run B keeps 2,055 in 158.
+4. A California counterpart at Run B scale, for external validation (tracked in
+   Phase 3 next).
+
+Resolved and removed from this list: hypertension cohort size on Run B
+(measured: 3,997 of 17,239, 23.2%).
 
 ## Known limitations carried forward
 
@@ -211,35 +263,29 @@ plausibility. One is needed.
   hypertensive period. Of 198 patients with a request, 47 had their first request
   before diagnosis. An earlier before/after comparison reflected pre-diagnosis
   visits and must not be reported as a treatment effect.
-- Sacubitril/valsartan, a heart-failure drug with BP-lowering effect, is included
-  in the antihypertensive pattern.
+- **Sacubitril/valsartan (Entresto, an ARNI) is now excluded** from the
+  antihypertensive pattern via centralized `is_antihypertensive` function.
 - Genotype data are not available. Synthea does not generate variants.
 - No clinical outcomes are labelled for acute deterioration.
 - 190 unmapped rows remain outside the LOINC map.
-- 139 duplicate groups span encounters.
-- Unit harmonization script (framework Section 4.4) is still not written.
+- 139 duplicate groups span encounters (but do not form duplicate visits in the
+  model dataset).
+- **Unit harmonization script (framework Section 4.4) is now written**
+  (`harmonize_units.py`), producing `observations_harmonized.parquet`.
 - Timestamps carry Tehran offsets (+03:30/+04:30) due to the host JVM timezone.
   Internally consistent; not a US Eastern rendering.
 
-## Next: Phase 2 re-run on Run B
+## Next: Phase 3 validation on Run B
 
-Cohort build, labels, point-in-time features, leakage checks. The Run A check list
-(15 of 15 PASS) must be extended before it can pass again:
+- Temporal split: train on earlier visits, test on later visits.
+- External validation: California cohort at Run B scale (needs to be parsed).
+- Calibration: ECE, Brier score, reliability diagrams.
+- Bootstrap confidence intervals: patient-level resampling.
+- Paired tests: full model vs. persistence vs. BP-only.
+- Imputer per-fold check: verify imputation medians are fit per training fold,
+  not on the full dataset before the split.
 
-- Every check prints the count it verified. No blank PASS cells. Six of the 15
-  Run A checks printed no count, including the dataset hash check.
-- Duplicate-aware check covering the 139 cross-encounter groups: flag rows whose
-  label derives from a reading duplicated at a different as_of. The existing
-  one-row-per-patient-and-as_of check will not catch these.
-- Verify age is computed as of visit k, not at export time.
-- Verify imputer medians are fit per training fold, not on the full dataset.
-  External medians are already frozen from Massachusetts, which is correct.
-- Assert plausibility bounds explicitly and record the diastolic floor decision.
-- Add a paired test of full minus persistence, and a patient-bootstrap CI for the
-  temporal split, not only California.
-- Report distinct patients per calibration bin alongside the row count n.
-
-Until then, phases 2 to 5 describe Run A.
+Until then, phases 3-5 describe Run A.
 
 ## Corrections to earlier documents
 

@@ -1,14 +1,16 @@
-# Phase 0 and Phase 1 closure (synthetic data)
+# Phase 0, 1 and 2 closure (synthetic data)
 
 ## Run lineage - read first
 
 Two Silver builds exist. They are not interchangeable.
 
 - **Run A**: Synthea Massachusetts, seed 42. 679 patients, 541,229 Silver rows.
-  Source of every result in phase0_hypertension_control.md, phase2_checks.md,
-  phase3_validation.md, phase4_ci.md, phase4_external.md, phase5_forecast.md.
+  Source of every result in phase0_hypertension_control.md, phase3_validation.md,
+  phase4_ci.md, phase4_external.md, phase5_forecast.md. Superseded.
 - **Run B**: Synthea Massachusetts, seed 2027. 17,239 patients, 13,037,314 Silver
-  rows. Source of reports/data_quality.md at commit a786c40. Phase 1 only.
+  rows. Source of reports/data_quality.md (commit a786c40), the Phase 2 cohort,
+  prediction dataset, leakage checks (reports/phase2_checks.md) and the model run
+  below.
 
 ### Run B provenance (recovered from synth15k/output/metadata)
 
@@ -35,13 +37,16 @@ discarded. The second produced 17,239 and is the sole source of Bronze
 Reproducible from: seed 2027, state Massachusetts, population 15000,
 config synth15k/synthea.properties, Synthea 50de149, Java 17.0.21.1.
 
-Run B is 25.4x the patients and 24.1x the rows of Run A. No cohort, model,
-validation or forecast result exists for Run B. Everything downstream of Phase 1
-is Run A and is superseded pending re-run.
+Run B is 25.4x the patients and 24.1x the rows of Run A. Phases 0 to 2 are now
+complete on Run B. Phases 3 to 5 (temporal split, external validation,
+calibration, bootstrap CIs, forecast) have **not** been re-run on Run B; the
+results for those phases in this document are Run A and are superseded pending
+re-run.
 
 Status: Phase 0 waived in part. Phase 1 met on Run B except the UCUM criterion,
-which is not met as written. Thresholds are proposed and pending sign-off.
-Nothing here is clinically signed off.
+which is not met as written. Phase 2 complete on Run B (17 of 17 checks pass).
+Thresholds are proposed and pending sign-off. Nothing here is clinically signed
+off.
 
 Waiver scope: the pipeline is built and tested on Synthea output only. No patient
 data, no clinician review, no clinical deployment. Nothing here supports clinical
@@ -106,18 +111,19 @@ unmapped_loinc;missing_ucum_unit 190. These sum to 13,037,314.
 - Repeat measurements (patient, time, code, value, coded value): 3,878 rows,
   kept and flagged duplicate, not deleted.
 - Duplicate groups: 3,878. Within one encounter: 3,739.
-  **Spanning encounters: 139.** Carried into Phase 2 leakage checks.
+  **Spanning encounters: 139.** Checked in Phase 2 (see check 15 below).
 
 ### Plausibility, and a bound change between runs
 
 Run B: 169 of 494,550 BP readings outside project bounds (0.0342%). This is
 population-wide, not cohort-level. Bounds: 8480-6 (50.0, 260.0);
-8462-4 (30.0, 160.0).
+8462-4 (30.0, 160.0). The bounds are project assumptions, not guideline values.
 
 Run A used a 50 mm[Hg] diastolic floor and flagged 54 readings below it in 7
 patients for physiology review. **Run B's diastolic floor is 30.** That change is
-undocumented and unsigned; those readings now pass. No proposed threshold covers
-plausibility. One is needed.
+undocumented and unsigned. In the Run B hypertension cohort, readings with
+DBP < 50 are kept and reported for review (2,055 readings in 158 patients).
+No proposed threshold covers plausibility. One is needed.
 
 ## Data handling decisions
 
@@ -132,6 +138,12 @@ plausibility. One is needed.
   excluded 1,870 unindexed rows. Run B count not measured.
 - Glucose appears under two LOINC codes (blood, serum). They are not merged.
   Re-verify against the 302 codes in Run B.
+- Antihypertensive attribution is centralized in `is_antihypertensive`
+  (`extract_clinical.py`). Sacubitril/valsartan (Entresto, an ARNI, indicated for
+  HFrEF) is excluded. `build_dataset.py` and `leakage_checks.py` both use it.
+- Unit harmonization (framework Section 4.4) is implemented in
+  `harmonize_units.py`, producing `observations_harmonized.parquet`, which
+  `build_dataset.py` reads.
 - **Timezone artifact**: Synthea used the host JVM's default timezone (Tehran,
   +03:30/+04:30) instead of US Eastern (-05:00/-04:00). Raw FHIR bundles carry
   Tehran offsets. The wall-clock dates are internally consistent for each
@@ -153,7 +165,7 @@ plausibility. One is needed.
   caveat that predictability findings are properties of the module logic, not
   of hypertension physiology.
 
-## Phase 2: Preprocessing (Run B - Completed)
+## Phase 2: Preprocessing (Run B - complete)
 
 ### Cohort build
 
@@ -165,6 +177,8 @@ plausibility. One is needed.
 - Visits with paired SBP+DBP: 99,145
 - Visit-level control rate: 44.2%
 - Latest-visit control rate: 40.9% (n=3,997)
+- Antihypertensive requests (all patients, before the Entresto exclusion is
+  applied downstream): 205,514 across 5,511 patients.
 
 ### Prediction dataset
 
@@ -174,6 +188,9 @@ plausibility. One is needed.
 - Visits missing BMI / eGFR before k: 74 / 3,787
 
 ### Leakage checks (17/17 PASS)
+
+Source: reports/phase2_checks.md, produced by `src/leakage_checks.py`. Each check
+recomputes its value from the Silver tables, independent of the build code.
 
 | Check | Result | Detail |
 |---|---|---|
@@ -198,8 +215,56 @@ plausibility. One is needed.
 **Overall: PASS (0 failed)**
 
 The 139 cross-encounter duplicate groups flagged in the data quality report do
-not materialize as duplicate visits in the model dataset. The leakage risk is
-closed with evidence.
+not materialize as duplicate visits in the model dataset (check 15, 0 found).
+This is one leakage check among 17, not a proof that all leakage risk is closed.
+
+### Model run on the validated dataset
+
+`predict_next_visit.py` now reads `model_dataset.parquet`, the dataset the 17
+checks validate (commit f95d447). Before this change it built its own dataset
+from `observations.parquet` and the old antihypertensive pattern. Results were
+identical to the earlier standalone build at the printed precision.
+
+Grouped 5-fold by patient, mean (sd). 95,148 rows, 3,997 patients.
+
+| Model | AUC | Accuracy |
+|---|---|---|
+| Logistic regression (full) | 0.967 (0.003) | 0.903 (0.007) |
+| Persistence (hard 0/1) | 0.895 (0.006) | 0.897 (0.006) |
+
+Ablation (grouped 5-fold):
+
+| Feature set | AUC | Accuracy |
+|---|---|---|
+| current BP only | 0.962 (0.003) | 0.894 |
+| + controlled, visit index | 0.963 (0.003) | 0.898 |
+| + BP history | 0.967 (0.003) | 0.902 |
+| + medications | 0.967 (0.003) | 0.902 |
+| + BMI, eGFR, age (full) | 0.967 (0.003) | 0.903 |
+
+Largest standardized coefficients (fit on all rows): dbp_mean_hist -2.391,
+dbp -1.399, sbp -0.987, controlled +0.449, sbp_mean_hist +0.329. BMI, eGFR, age,
+medication count, days since first visit and visit index are all below 0.11 in
+absolute value.
+
+Interpretation:
+
+- Persistence AUC is computed on hard 0/1 predictions, so it is not comparable to
+  the model's probability AUC. Accuracy is the fairer comparison, and the gap is
+  0.006 (0.903 vs 0.897).
+- Current BP alone reaches AUC 0.962. BP history, medications, BMI, eGFR and age
+  together add at most 0.005 AUC. The model is mostly persistence plus regression
+  to the mean.
+- These are properties of the Synthea module logic (physiology engine disabled),
+  not of hypertension physiology.
+- Not yet tested: whether the gap over persistence, or over BP-only, is
+  statistically distinguishable from zero. No paired test or patient-bootstrap
+  interval has been run on Run B. The fold sd (0.003 AUC) is not a confidence
+  interval for the difference.
+
+Imputer medians are fit per training fold: verified by code inspection
+(`SimpleImputer` sits inside the pipeline fitted on `X[tr]` only). Not covered by
+an automated check.
 
 ## Superseded results (Run A - do not quote as current)
 
@@ -214,15 +279,16 @@ closed with evidence.
 | CI, California | 1,000 patient-level resamples, seed 42, 48 patients. full ECE 0.010 (0.007-0.043); bp_only 0.014 (0.009-0.041); persistence 0.080 (0.045-0.128). Paired AUC full minus bp_only +0.003 (-0.000 to +0.006), includes zero. |
 | Phase 5 criteria | MAE below persistence; coverage in (0.85, 0.95). Proposed, pending sign-off. Results not reviewed in this closure. |
 
-## What the Run A evidence supports
+## What the Run A evidence supports (Phases 3 to 5, pending re-run on Run B)
 
 1. The full model beats persistence on AUC (CI 0.956-0.991 vs 0.860-0.951, no
-   overlap). The gain over persistence is established.
+   overlap). The gain over persistence is established on Run A. The Run B
+   persistence AUC is on hard predictions, so this comparison needs a
+   probabilistic persistence baseline to be repeated fairly.
 2. The full model is **not shown to beat current BP alone**. Paired AUC difference
    +0.003 (-0.000 to +0.006) includes zero; Massachusetts agrees (0.953 vs 0.951,
    fold sd ~0.02). History, medications, BMI, eGFR and age add nothing measurable.
-   This is a property of the Synthea module logic (physiology engine disabled),
-   not of hypertension physiology.
+   Run B's ablation points the same way (0.967 vs 0.962) but is untested.
 3. Calibration meets the proposed ECE <= 0.05 with the whole patient-bootstrap
    interval below it (upper 0.043). Caveats: 48 clusters, percentile bootstrap,
    conditional on this one California run. The temporal ECE 0.014 has no interval.
@@ -241,14 +307,17 @@ closed with evidence.
 
 ## Open items (block sign-off, not engineering)
 
-1. Glucose still exactly two LOINC codes among the 302; eGFR still two units.
-   Re-verify on Run B.
-2. Unindexed eGFR row count on Run B. build_dataset.py filters to the indexed
+1. Glucose: confirm still exactly two LOINC codes among the 302 on Run B.
+   eGFR: confirm still two units. Neither re-verified.
+2. Unindexed eGFR row count on Run B. `build_dataset.py` filters to the indexed
    unit (mL/min/{1.73_m2}); the number of excluded unindexed rows is not measured.
-3. Diastolic floor 50 -> 30: justify and sign off, or restore. Run A flagged 54
-   readings below 50 in 7 patients; Run B keeps 2,055 in 158.
-4. A California counterpart at Run B scale, for external validation (tracked in
-   Phase 3 next).
+   Note that 3,787 of 95,148 prediction rows have no eGFR before visit k.
+3. Diastolic plausibility floor 50 -> 30: justify and sign off, or restore. Run A
+   flagged 54 readings below 50 in 7 patients; Run B keeps 2,055 in 158 (code:
+   `PLAUSIBLE` in `hypertension_control.py`, review threshold `LOW_DBP_REVIEW` 50).
+4. UCUM criterion: sign off the 190 exception rows or revise the threshold.
+5. A California counterpart at Run B scale, for external validation (tracked in
+   Phase 3 below).
 
 Resolved and removed from this list: hypertension cohort size on Run B
 (measured: 3,997 of 17,239, 23.2%).
@@ -261,31 +330,37 @@ Resolved and removed from this list: hypertension cohort size on Run B
 - Treatment effects are not identifiable: no cohort patient has visits between
   diagnosis and first antihypertensive request, so there is no untreated
   hypertensive period. Of 198 patients with a request, 47 had their first request
-  before diagnosis. An earlier before/after comparison reflected pre-diagnosis
-  visits and must not be reported as a treatment effect.
-- **Sacubitril/valsartan (Entresto, an ARNI) is now excluded** from the
-  antihypertensive pattern via centralized `is_antihypertensive` function.
+  before diagnosis (Run A figures). An earlier before/after comparison reflected
+  pre-diagnosis visits and must not be reported as a treatment effect.
 - Genotype data are not available. Synthea does not generate variants.
 - No clinical outcomes are labelled for acute deterioration.
 - 190 unmapped rows remain outside the LOINC map.
 - 139 duplicate groups span encounters (but do not form duplicate visits in the
   model dataset).
-- **Unit harmonization script (framework Section 4.4) is now written**
-  (`harmonize_units.py`), producing `observations_harmonized.parquet`.
 - Timestamps carry Tehran offsets (+03:30/+04:30) due to the host JVM timezone.
   Internally consistent; not a US Eastern rendering.
+- The model's lift over a simple baseline is small in this data. See the
+  interpretation under "Model run on the validated dataset".
 
 ## Next: Phase 3 validation on Run B
 
-- Temporal split: train on earlier visits, test on later visits.
-- External validation: California cohort at Run B scale (needs to be parsed).
-- Calibration: ECE, Brier score, reliability diagrams.
-- Bootstrap confidence intervals: patient-level resampling.
-- Paired tests: full model vs. persistence vs. BP-only.
-- Imputer per-fold check: verify imputation medians are fit per training fold,
-  not on the full dataset before the split.
+- Probabilistic persistence baseline: P(control at k+1 | status at k), so AUC and
+  Brier are comparable to the model.
+- Paired comparison on identical rows: full vs persistence vs BP-only, with
+  patient-level bootstrap confidence intervals for the differences (accuracy,
+  AUC, Brier).
+- Transition subsets: metrics separately for rows where current status is
+  controlled vs uncontrolled, and for rows where status changes at k+1.
+  Persistence fails by construction on transitions.
+- Temporal split: train on earlier visits, test on later visits. State that
+  training patients reappear in the test period.
+- Calibration: ECE, Brier score, reliability diagrams, reporting distinct
+  patients per bin alongside the row count.
+- External validation: California cohort at Run B scale (needs a Synthea run and
+  parse).
+- Resolve open items 1 to 4 above.
 
-Until then, phases 3-5 describe Run A.
+Until then, phases 3 to 5 describe Run A.
 
 ## Corrections to earlier documents
 
@@ -305,3 +380,10 @@ Until then, phases 3-5 describe Run A.
   years_of_history=10 applied per-patient; deceased patients yield old dates.
 - The folder label "15k" vs count 17,239 was initially flagged as inconsistent.
   Resolved: 15,000 is the living-patient target; 2,239 deceased are retained.
+- An earlier draft of this document said "The leakage risk is closed with
+  evidence". Narrowed to the specific finding: no duplicate visits materialize
+  in the model dataset.
+- Until commit f95d447, the Run B model results were produced by a script that
+  built its own dataset (unharmonized observations, Entresto still counted),
+  not the dataset the 17 checks validate. Re-run on the validated dataset; the
+  printed results did not change.

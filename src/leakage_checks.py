@@ -27,7 +27,7 @@ def main() -> int:
     visits = visits.sort_values(["patient_ref", "t_utc"]).reset_index(drop=True)
 
     meds = pd.read_parquet(SILVER / "medreq.parquet")
-    
+
     # UPDATED: Apply the centralized attribution rule (excludes Entresto)
     meds = meds[meds["display"].fillna("").apply(is_antihypertensive)].copy()
     meds["authored_utc"] = utc(meds["authored_utc"])
@@ -43,7 +43,8 @@ def main() -> int:
         record(f"{c} <= as_of", bad == 0, f"{bad} violations")
 
     # 2. The label is the next visit, strictly after as_of
-    record("label_time > as_of", bool((ds["label_time"] > ds["as_of"]).all()))
+    bad = int((ds["label_time"] <= ds["as_of"]).sum())
+    record("label_time > as_of", bad == 0, f"{bad} violations")
     nxt = visits.assign(next_t=visits.groupby("patient_ref")["t_utc"].shift(-1))
     nxt = nxt[["patient_ref", "t_utc", "next_t"]].rename(columns={"t_utc": "as_of"})
     chk = ds.merge(nxt, on=["patient_ref", "as_of"], how="left")
@@ -95,18 +96,36 @@ def main() -> int:
            f"{inconsistent} inconsistent rows")
 
     # 7. Structure and label sanity
-    record("one row per patient and as_of", not ds.duplicated(["patient_ref", "as_of"]).any())
-    record("visit_idx >= 1 and days_since_first >= 0",
-           bool((ds["visit_idx"] >= 1).all() and (ds["days_since_first"] >= 0).all()))
-    record("labels are binary", set(ds["label"].unique()) <= {0, 1})
-    record("no missing sbp, dbp or label",
-           bool(ds[["sbp", "dbp", "label"]].notna().all().all()))
+    n_dup = int(ds.duplicated(["patient_ref", "as_of"]).sum())
+    record("one row per patient and as_of", n_dup == 0,
+           f"{n_dup} duplicate (patient, as_of) rows")
+    bad_idx = int(((ds["visit_idx"] < 1) | (ds["days_since_first"] < 0)).sum())
+    record("visit_idx >= 1 and days_since_first >= 0", bad_idx == 0,
+           f"{bad_idx} violations")
+    non_binary = int((~ds["label"].isin([0, 1])).sum())
+    record("labels are binary", non_binary == 0, f"{non_binary} non-binary labels")
+    n_missing = int(ds[["sbp", "dbp", "label"]].isna().sum().sum())
+    record("no missing sbp, dbp or label", n_missing == 0, f"{n_missing} missing values")
 
-    # 8. Reproducibility: dataset hash matches the manifest
+    # 8. Cross-encounter duplicates: identical reading at one instant in different encounters
+    key = ["patient_ref", "t_utc", "sbp", "dbp"]
+    cross = int((visits.groupby(key)["encounter_ref"].nunique() > 1).sum())
+    record("no cross-encounter duplicate visits", cross == 0,
+           f"{cross} identical readings in different encounters at one instant")
+
+    # 9. Age is computed as of visit k, not at export time
+    pts = pd.read_parquet(SILVER / "patients.parquet")[["patient_ref", "birth_date"]]
+    agechk = ds.merge(pts, on="patient_ref", how="left")
+    recomputed_age = (agechk["as_of"].dt.tz_convert(None) - agechk["birth_date"]).dt.days / 365.25
+    bad = int(((agechk["age"] - recomputed_age).abs() > 1e-6).sum())
+    record("age computed as of visit k", bad == 0, f"{bad} mismatches")
+
+    # 10. Reproducibility: dataset hash matches the manifest
     manifest_path = SILVER / "model_manifest.json"
     if manifest_path.exists():
         m = json.loads(manifest_path.read_text(encoding="utf-8"))
-        record("dataset hash matches manifest", dataset_hash(ds) == m["dataset_sha256"])
+        ok = dataset_hash(ds) == m["dataset_sha256"]
+        record("dataset hash matches manifest", ok, "hash matches" if ok else "hash MISMATCH")
     else:
         record("dataset hash matches manifest", False, "manifest missing; run build_dataset.py")
 

@@ -4,7 +4,7 @@
     "builder": "RAILPACK"
   },
   "deploy": {
-    "startCommand": "if [ -n \"$BODYTWIN_API_KEY\" ]; then uvicorn bodytwin_api:app --host :: --port ${PORT:-8000}; else streamlit run app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true; fi",
+    "startCommand": "if [ -n \"$BODYTWIN_API_KEY\" ]; then uvicorn bodytwin_api:app --host 0.0.0.0 --port ${PORT:-8000}; else streamlit run app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true; fi",
     "healthcheckPath": "/_stcore/health",
     "restartPolicyType": "ON_FAILURE"
   }

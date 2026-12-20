@@ -4,11 +4,37 @@
 
 Two Silver builds exist. They are not interchangeable.
 
-- Run A: Synthea Massachusetts, seed 42. 679 patients, 541,229 Silver rows.
+- **Run A**: Synthea Massachusetts, seed 42. 679 patients, 541,229 Silver rows.
   Source of every result in phase0_hypertension_control.md, phase2_checks.md,
   phase3_validation.md, phase4_ci.md, phase4_external.md, phase5_forecast.md.
-- Run B: body-twin_15k. 17,239 patients, 13,037,314 Silver rows.
-  Source of reports/data_quality.md at commit a786c40. Phase 1 only.
+- **Run B**: Synthea Massachusetts, seed 2027. 17,239 patients, 13,037,314 Silver
+  rows. Source of reports/data_quality.md at commit a786c40. Phase 1 only.
+
+### Run B provenance (recovered from synth15k/output/metadata)
+
+| Field | Value |
+|---|---|
+| Run ID | f19f2099-3433-456b-a947-9f77abd3b15e |
+| Seed | 2027 |
+| State | Massachusetts |
+| Requested population | 15,000 living patients |
+| Patients generated | 17,239 total (living and deceased) |
+| Synthea version | 50de149 |
+| Java | 17.0.21.1 |
+| Reference date | 2026-12-19 |
+| Config | synth15k/synthea.properties |
+| Threads | 8 (thread_pool_size -1, auto) |
+| Run time | 2,432 seconds |
+| Modules | all (*) |
+
+Two runs occurred on 2026-12-19 (09:04:35Z and 10:31:37Z), both seed 2027,
+Massachusetts, 15,000 requested. The first produced 17,238 patients and was
+discarded. The second produced 17,239 and is the sole source of Bronze
+(file count matches exactly). The 1-patient difference between runs is due to
+the time-based clinicianSeed affecting provider assignment.
+
+Reproducible from: seed 2027, state Massachusetts, population 15000,
+config synth15k/synthea.properties, Synthea 50de149, Java 17.0.21.1.
 
 Run B is 25.4x the patients and 24.1x the rows of Run A. No cohort, model,
 validation or forecast result exists for Run B. Everything downstream of Phase 1
@@ -46,7 +72,7 @@ pinned to 1.9.0 (0d4cc27) to match the version that pickled the models.
 ### Volume and time
 
 - Rows: 13,037,314 (parents 8,946,303; components 4,091,011; panel containers 421,494)
-- Patients: 17,239
+- Patients: 17,239 (15,000 living target; 2,239 deceased)
 - Distinct LOINC codes: 302
 - Effective time (UTC): 1916-07-23 06:00:11 to 2026-12-19 14:35:36
 - Patients without a birth date: 0
@@ -107,6 +133,26 @@ plausibility. One is needed.
   excluded 1,870 unindexed rows. Run B count not measured.
 - Glucose appears under two LOINC codes (blood, serum). They are not merged.
   Re-verify against the 302 codes in Run B.
+- **Timezone artifact**: Synthea used the host JVM's default timezone (Tehran,
+  +03:30/+04:30) instead of US Eastern (-05:00/-04:00). Raw FHIR bundles carry
+  Tehran offsets. The wall-clock dates are internally consistent for each
+  patient's lifespan because Synthea's internal date logic and its export
+  formatting both use the same JVM timezone. UTC conversion shifts instants by
+  ~8 hours relative to a US Eastern rendering, but preserves ordering and
+  relative intervals. Age, days-since-first-visit, and encounter grouping are
+  unaffected.
+- **Historical dates and deceased patients**: The 1916 minimum effective time is
+  not an anomaly. exporter.years_of_history=10 retains the last 10 years of
+  *each patient's* simulated life, measured from the end of that patient's
+  record. A patient who died around 1926 has observations exported from 1916
+  onward. This also explains the patient count: 15,000 was the living-patient
+  target; the generator continued until that many survived, keeping the 2,239
+  deceased patients as well.
+- **Physiology engine disabled**: physiology.generators.enabled=false and
+  physiology.state.enabled=false. BP values come from module-defined
+  distributions, not a continuous physiological model. This strengthens the
+  caveat that predictability findings are properties of the module logic, not
+  of hypertension physiology.
 
 ## Superseded results (Run A - do not quote as current)
 
@@ -128,7 +174,8 @@ plausibility. One is needed.
 2. The full model is **not shown to beat current BP alone**. Paired AUC difference
    +0.003 (-0.000 to +0.006) includes zero; Massachusetts agrees (0.953 vs 0.951,
    fold sd ~0.02). History, medications, BMI, eGFR and age add nothing measurable.
-   This is a property of the Synthea generator, not of hypertension physiology.
+   This is a property of the Synthea module logic (physiology engine disabled),
+   not of hypertension physiology.
 3. Calibration meets the proposed ECE <= 0.05 with the whole patient-bootstrap
    interval below it (upper 0.043). Caveats: 48 clusters, percentile bootstrap,
    conditional on this one California run. The temporal ECE 0.014 has no interval.
@@ -147,22 +194,18 @@ plausibility. One is needed.
 
 ## Open items (block sign-off, not engineering)
 
-1. Run B provenance: state, seed and config are unrecorded. Nothing in Run B is
-   reproducible until they are written down.
-2. Hypertension cohort size on Run B. If the 20% diagnosis rate holds, expect
+1. Hypertension cohort size on Run B. If the 20% diagnosis rate holds, expect
    roughly 3,450 - an expectation for sanity-checking the re-run, **not** a result.
-3. Glucose still exactly two LOINC codes among the 302; eGFR still two units.
-4. Unindexed eGFR row count on Run B.
-5. Minimum effective time 1916-07-23: a real ~110-year-old patient or an artefact.
-   Birth-date checks pass, so it is internally consistent but unexplained.
-6. Diastolic floor 50 -> 30: justify and sign off, or restore.
-7. A California counterpart at Run B scale, for external validation.
-8. Run label: the folder says 15k, the count is 17,239. Use one label everywhere.
+2. Glucose still exactly two LOINC codes among the 302; eGFR still two units.
+3. Unindexed eGFR row count on Run B.
+4. Diastolic floor 50 -> 30: justify and sign off, or restore.
+5. A California counterpart at Run B scale, for external validation.
 
 ## Known limitations carried forward
 
 - Synthea is a simulator. BP dynamics and control rates are not validated against
-  real populations.
+  real populations. The physiology engine was disabled; BP comes from module
+  distributions.
 - Treatment effects are not identifiable: no cohort patient has visits between
   diagnosis and first antihypertensive request, so there is no untreated
   hypertensive period. Of 198 patients with a request, 47 had their first request
@@ -175,6 +218,8 @@ plausibility. One is needed.
 - 190 unmapped rows remain outside the LOINC map.
 - 139 duplicate groups span encounters.
 - Unit harmonization script (framework Section 4.4) is still not written.
+- Timestamps carry Tehran offsets (+03:30/+04:30) due to the host JVM timezone.
+  Internally consistent; not a US Eastern rendering.
 
 ## Next: Phase 2 re-run on Run B
 
@@ -199,12 +244,18 @@ Until then, phases 2 to 5 describe Run A.
 ## Corrections to earlier documents
 
 - The previous closure draft described Run A while citing Run B's data quality
-  report. Its LOINC figure (99.9994%), UCUM figure (99.9991%), 3 unmapped rows and
-  99 duplicates were all Run A values.
+  report. Its LOINC figure (99.9994%), UCUM figure (99.9991%), 3 unmapped rows
+  and 99 duplicates were all Run A values.
 - It stated all duplicates occur within one encounter. True for Run A, false for
   Run B: 139 groups span encounters.
 - It stated the UCUM criterion was met. Run B reports "no".
 - It stated the California cohort (224 patients) was staged but not parsed.
   California was parsed: phase4_external.md reports 917 rows, 48 patients.
-- phase0_hypertension_control.md Section 8 lists "California cohort" and "External
-  validation" as not done. Both were completed in phase4_external.md.
+- phase0_hypertension_control.md Section 8 lists "California cohort" and
+  "External validation" as not done. Both were completed in phase4_external.md.
+- Run B provenance was initially unrecorded. Recovered from
+  synth15k/output/metadata: seed 2027, Massachusetts, Synthea 50de149.
+- The 1916 minimum effective time was initially unexplained. Resolved:
+  years_of_history=10 applied per-patient; deceased patients yield old dates.
+- The folder label "15k" vs count 17,239 was initially flagged as inconsistent.
+  Resolved: 15,000 is the living-patient target; 2,239 deceased are retained.

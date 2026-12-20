@@ -1,4 +1,8 @@
-# Phase 0: Hypertension control, next-visit prediction
+﻿# Phase 0: Hypertension control, next-visit prediction
+
+> **Superseded.** All numbers below are Run A (Massachusetts, seed 42, 679
+> patients, 541,229 Silver rows). The current Silver build is Run B (17,239
+> patients, 13,037,314 rows). Not re-run. See phase_closure_0_1.md.
 
 Status: pipeline working on synthetic data. Results describe the Synthea simulator, not real patients.
 
@@ -65,8 +69,10 @@ Conclusion: this cohort cannot estimate whether antihypertensives change BP. Any
 ## 8. Not done
 
 - Unit harmonization script (UCUM conversions and assay-specific reference ranges), which the framework's Section 4.4 requires for labs.
-- California cohort.
-- External validation, clinical review, and any real-data work.
+- Clinical review and any real-data work.
+
+Done since this was first written: the California cohort was parsed and external
+validation was run (see phase4_external.md). Both are Run A results.
 
 ## 9. Reproduce
 

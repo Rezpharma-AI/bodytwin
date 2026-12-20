@@ -1,4 +1,8 @@
-# Phase 3 validation: baseline models
+﻿# Phase 3 validation: baseline models
+
+> **Superseded.** All numbers below are Run A (Massachusetts, seed 42, 679
+> patients, 541,229 Silver rows). The current Silver build is Run B (17,239
+> patients, 13,037,314 rows). Not re-run. See phase_closure_0_1.md.
 
 Temporal cutoff: 2023-09-01 11:49:28+00:00
 Internal (5-fold by patient): 3835 rows, 138 patients.

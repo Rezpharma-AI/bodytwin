@@ -1,4 +1,8 @@
-# Phase 2 leakage and point-in-time checks
+﻿# Phase 2 leakage and point-in-time checks
+
+> **Superseded.** All numbers below are Run A (Massachusetts, seed 42, 679
+> patients, 541,229 Silver rows). The current Silver build is Run B (17,239
+> patients, 13,037,314 rows). Not re-run. See phase_closure_0_1.md.
 
 Rows checked: 3835. Patients: 138.
 

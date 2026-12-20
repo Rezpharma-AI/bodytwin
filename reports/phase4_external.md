@@ -1,4 +1,8 @@
-# Phase 4 external validation: California cohort
+﻿# Phase 4 external validation: California cohort
+
+> **Superseded.** All numbers below are Run A (Massachusetts, seed 42, 679
+> patients, 541,229 Silver rows). The current Silver build is Run B (17,239
+> patients, 13,037,314 rows). Not re-run. See phase_closure_0_1.md.
 
 Models fit on all Massachusetts rows, then applied to California without refitting.
 Massachusetts: 3835 rows, 138 patients, control base rate 47.3%.

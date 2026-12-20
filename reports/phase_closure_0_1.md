@@ -1,4 +1,4 @@
-# Phase 0 to 3 closure (synthetic data)
+# Phase 0 to 5 closure (synthetic data)
 
 ## Run lineage - read first
 
@@ -63,13 +63,12 @@ Why 6,000 and not 15,000: a first attempt at 15,000 stopped with a disk-full err
 at patient 12,985 after writing 39.2 GB. The partial output was deleted and not
 used. A full run needed roughly 52 GB. 6,000 fit in the free space.
 
-**Not verified:** that the properties file in the run folder was applied to the
-run. The California metadata file carries fewer fields than the Run B metadata
-(no java version, thread settings or years_of_history), so equality of settings
-cannot be confirmed from metadata. A comparison of the properties file against
-Synthea's defaults (to show whether any generation-affecting setting was changed)
-has not yet been inspected. Both runs used the same jar, the same command shape
-and the same machine. See open item 6.
+**Settings check:** the California metadata carries fewer fields than Run B's, so
+equality of settings cannot be read from metadata. A Compare-Object of
+synth15k/synthea.properties against Synthea's default properties returned no
+differences, so no generation-affecting setting was changed in either run. The
+comparison used the source-tree resource, not the copy embedded in the jar. Both
+runs used the same jar, command shape and machine.
 
 Bronze: the output folder held 6,749 files, being 6,747 patient bundles plus
 hospitalInformation and practitionerInformation. The two non-patient files were
@@ -80,14 +79,16 @@ moved out so Bronze holds 6,747 patient files, matching Run B (17,239 files for
 
 Run B is 25.4x the patients and 24.1x the rows of Run A. Phases 0 to 2 are
 complete on Run B. Phase 3 is complete on Run B: grouped cross-validation,
-temporal split, and external validation on the California cohort. **Not yet
-re-run on Run B:** the Phase 5 forecast. Its results in this document are Run A
-and are superseded pending re-run. phase4_ci.md and phase4_external.md are Run A
-and are replaced by phase3_runb.md and phase3_external.md.
+temporal split, and external validation on the California cohort. The transition
+analysis (Phase 3b) and the Phase 5 BP forecast have been re-run on Run B with
+California as external test; both are exploratory (see below). phase4_ci.md and
+phase4_external.md are Run A and are replaced by phase3_runb.md and
+phase3_external.md.
 
 Status: Phase 0 waived in part. Phase 1 met on Run B except the UCUM criterion,
 which is not met as written. Phase 2 complete on Run B and on the California
-cohort (17 of 17 checks pass on each). Phase 3 complete on Run B and California.
+cohort (17 of 17 checks pass on each). Phase 3 complete on Run B and California;
+Phase 3b (transitions) and Phase 5 (forecast) run on both but exploratory.
 Thresholds are proposed and pending sign-off. No pass criteria exist for
 Phase 3. Nothing here is clinically signed off.
 
@@ -174,10 +175,45 @@ No proposed threshold covers plausibility. One is needed.
 
 ## Data handling decisions
 
+- Panel parents are kept as containers (panel_container). Components are separate
+  rows linked by parent_id. Containers are excluded from measured-row denominators
+  (13,037,314 - 421,494 = 12,615,820).
+- Repeat measurements are kept and flagged duplicate. 3,739 of 3,878 groups sit
+  within one encounter; 139 do not.
+- Timestamps are compared by local calendar date for birth checks and converted
+  to UTC for ordering.
 - eGFR: only the indexed unit (mL/min/{1.73_m2}) is used in features. Run A
-  excluded 1,870 unindexed rows. Run B excludes exactly 56,018 unindexed rows.
-- Glucose appears under four LOINC codes on Run B (two for blood, two for
-  serum/plasma). They are not merged.
+  excluded 1,870 unindexed rows. Run B and California counts not measured.
+- Glucose appears under two LOINC codes (blood, serum). They are not merged.
+  Re-verify against the 302 codes in Run B.
+- Antihypertensive attribution is centralized in `is_antihypertensive`
+  (`extract_clinical.py`). Sacubitril/valsartan (Entresto, an ARNI, indicated for
+  HFrEF) is excluded. `build_dataset.py` and `leakage_checks.py` both use it.
+  The California medication list contains no sacubitril/valsartan.
+- Unit harmonization (framework Section 4.4) is implemented in
+  `harmonize_units.py`, producing `observations_harmonized.parquet`, which
+  `build_dataset.py` reads.
+- **Timezone artifact**: Synthea used the host JVM's default timezone (Tehran,
+  +03:30/+04:30) instead of US Eastern (-05:00/-04:00). Raw FHIR bundles carry
+  Tehran offsets. The wall-clock dates are internally consistent for each
+  patient's lifespan because Synthea's internal date logic and its export
+  formatting both use the same JVM timezone. UTC conversion shifts instants by
+  ~8 hours relative to a US Eastern rendering, but preserves ordering and
+  relative intervals. Age, days-since-first-visit, and encounter grouping are
+  unaffected. The California cohort was generated on the same machine.
+- **Historical dates and deceased patients**: The 1916 minimum effective time is
+  not an anomaly. exporter.years_of_history=10 retains the last 10 years of
+  *each patient's* simulated life, measured from the end of that patient's
+  record. A patient who died around 1926 has observations exported from 1916
+  onward. This also explains the patient count: 15,000 was the living-patient
+  target; the generator continued until that many survived, keeping the 2,239
+  deceased patients as well. California: 6,000 living target, 747 deceased.
+- **Physiology engine disabled**: physiology.generators.enabled=false and
+  physiology.state.enabled=false (as set in synth15k/synthea.properties). BP
+  values come from module-defined distributions, not a continuous physiological
+  model. This strengthens the caveat that predictability findings are properties
+  of the module logic, not of hypertension physiology. Whether this setting was
+  applied to the California run is not verified (see California provenance).
 
 ## Phase 2: Preprocessing (Run B and California)
 
@@ -514,10 +550,104 @@ ECE was 0.014 and Run A California ECE was 0.010, so these values are comparable
   differences, not overlap of individual intervals.
 - The temporal split reuses training patients (all 3,157 test patients).
 - The California cohort is about 39% of Run B's size and a separate simulated
-  population, not a real site. Its settings match Run B's only to the extent the
-  properties file was applied, which is not verified.
+  population, not a real site. Run B's Synthea properties were compared with the
+  Synthea default properties (Compare-Object, empty result): no setting differs,
+  so California used the same effective settings. This compares against the
+  resource in the source tree, not the copy embedded in the jar.
 - No practical-significance threshold or pass criterion is defined. Statistical
   exclusion of zero is not evidence that a difference matters.
+
+## Phase 3b: Transition targets (exploratory)
+
+Source: reports/phase3_transition.md (`src/phase3_transition.py`), replacing the
+earlier transition report, whose persistence rows were wrong (it showed 11.4% and
+9.5% accuracy and Brier 0.886 and 0.905; the correct values are the reverse). 1,000
+patient-level bootstrap resamples, seed 42, paired differences on the same
+resampled rows. Written before any practical-significance threshold, so every
+comparison is exploratory.
+
+Two tasks: **loss of control** (controlled at k, event = uncontrolled at k+1) and
+**gain of control** (uncontrolled at k, event = controlled at k+1). Models:
+base rate, `margin` (max(SBP-130, DBP-80), one feature), `bp_only`, `bp_hist`
+(SBP, DBP, running means) and `full` (11 features). "No change" is the persistence
+analogue: accuracy = 1 - event rate, Brier = event rate.
+
+| Task | Evaluation | Rows (patients) | Event rate | Model | AUC | AP | Brier | Top-decile lift |
+|---|---|---|---|---|---|---|---|---|
+| Loss | Run B CV | 42,195 (2,419) | 0.114 | margin | 0.858 | 0.375 | 0.081 | 3.74 |
+| | | | | bp_only | 0.860 | 0.411 | 0.080 | 3.93 |
+| | | | | full | 0.881 | 0.473 | 0.075 | 4.52 |
+| | California | 13,308 (855) | 0.114 | margin | 0.863 | 0.386 | 0.080 | 3.95 |
+| | | | | bp_only | 0.856 | 0.404 | 0.081 | 3.89 |
+| | | | | full | 0.873 | 0.449 | 0.077 | 4.30 |
+| Gain | Run B CV | 52,953 (3,313) | 0.095 | margin | 0.853 | 0.337 | 0.071 | 4.12 |
+| | | | | bp_only | 0.862 | 0.370 | 0.070 | 4.00 |
+| | | | | full | 0.885 | 0.455 | 0.065 | 4.77 |
+| | California | 18,466 (1,188) | 0.087 | margin | 0.844 | 0.299 | 0.067 | 4.08 |
+| | | | | bp_only | 0.859 | 0.367 | 0.065 | 4.23 |
+| | | | | full | 0.883 | 0.424 | 0.061 | 5.03 |
+
+Brier for "no change": 0.114 and 0.095 (Run B), 0.114 and 0.087 (California).
+Accuracy at 0.5 differs from "no change" by at most 0.008 in every setting, so
+accuracy mostly reflects the base rate here. See the report for all intervals.
+
+Paired differences (intervals from the report):
+
+- **Full minus bp_only**: AUC +0.021 and +0.023 (Run B), +0.018 and +0.025
+  (California); AP +0.045 to +0.084; Brier -0.004 to -0.005. All exclude 0 in all
+  four settings and replicate externally.
+- **Full minus bp_hist**: no difference on any metric in three of four settings;
+  in California gain AUC +0.002 (0.000 to 0.003), negligible. The gain over
+  bp_only comes from BP history.
+- **bp_only minus margin**: AUC +0.002 (loss, Run B), -0.007 (loss, California,
+  interval -0.015 to 0.000), +0.009 and +0.015 (gain). Most of the signal is the
+  single distance to the control threshold.
+- **Margin minus base rate**: AUC +0.34 to +0.38.
+
+What this supports: the models rank next-visit change in control well above the
+base rate (AP 0.42 to 0.47 against a no-skill 0.09 to 0.11; top-decile lift 4 to
+5), most of it from distance to the threshold, with a modest, replicated gain from
+BP history. It does not support calling this a reliable alert: AP stays below 0.5.
+The running-mean features estimate each simulated patient's own BP level; this
+shows the simulator has patient-level baselines, not that history predicts
+clinical deterioration.
+
+## Phase 5: Blood-pressure forecast (Run B, exploratory)
+
+Source: forecast_bp.py, results committed in 2987a4f. Ridge regression for
+next-visit SBP and DBP against a persistence (last value) forecast; trained on
+Run B, tested on a temporal split and on California. **Details not re-verified
+here:** the script and report were produced in a separate working session and I
+have not read the committed files. Reported figures:
+
+| Target | Ridge MAE (three evaluations) | Persistence MAE (same three) |
+|---|---|---|
+| SBP (mmHg) | 5.02 / 4.97 / 5.11 | 5.88 / 5.84 / 5.94 |
+| DBP (mmHg) | 3.38 / 3.36 / 3.46 | 3.80 / 3.77 / 3.84 |
+
+The three evaluations are Run B, temporal and California, in the order reported in
+the committed log; confirm against the report (open item 7).
+
+Ridge 90% interval coverage was 0.892 to 0.899 against a nominal 0.90, with
+external 90% width 20.2 (SBP) and 13.4 (DBP) mmHg. Coverage close to nominal is a
+fair description; "perfectly calibrated" is not, and no confidence intervals have
+been computed for the MAE gains. The Phase 5 criteria (MAE below persistence,
+coverage in 0.85 to 0.95) were proposed and are pending sign-off. Treat results as exploratory.
+
+## Reproducibility (Run B)
+
+Re-running the pipeline from Bronze reproduced the dataset exactly: parse_fhir.py
+(17,239 bundles, 13,037,314 rows, 302 LOINC codes, QC flags identical), then
+harmonize_units.py, hypertension_control.py, extract_clinical.py,
+build_dataset.py and leakage_checks.py (17 of 17 PASS).
+
+| Hash | Value (identical before and after the rebuild) |
+|---|---|
+| dataset_sha256 | 05c9e98a998f79d70a9d306c7b0296434b37434ff7d93cdbc471a6511ce0bf5c |
+| cohort_sha256 | ea6f9ffc98de055b46e4bc2473f2db4e3195a958986e0f981edde19d3a1afcba |
+
+This shows determinism of the processing pipeline given the same Bronze. It does
+not show Synthea regeneration is reproducible (time-based clinician seed).
 
 ## Superseded results (Run A - do not quote as current)
 
@@ -552,35 +682,39 @@ ECE was 0.014 and Run A California ECE was 0.010, so these values are comparable
 
 ## Open items (block sign-off, not engineering)
 
-## Open items (block sign-off, not engineering)
-
-1. Diastolic plausibility floor 50 -> 30: justify and sign off, or restore. Run A
+1. Glucose: the glucose-display rows (476,545) split over LOINC 2339-0, 25428-4,
+   5792-7 and 2345-7. Earlier text said "four codes, two blood and two
+   serum/plasma", which I believe is wrong (25428-4 and 5792-7 are likely urine
+   codes). Verify with a groupby on `loinc_code` and `display`, and correct the
+   document; no model feature uses glucose.
+2. eGFR: Run B has 239,927 rows in two units, 183,909 indexed
+   (mL/min/{1.73_m2}) and 56,018 unindexed (mL/min). The 56,018 is a
+   population-wide count of rows rejected by harmonize_units, not a cohort
+   exclusion; the number of unindexed rows inside the model cohort is not
+   measured. 3,787 of 95,148 Run B prediction rows have no eGFR before visit k.
+3. Diastolic plausibility floor 50 -> 30: justify and sign off, or restore. Run A
    flagged 54 readings below 50 in 7 patients; Run B keeps 2,055 in 158 and
    California 953 in 66 (code: `PLAUSIBLE` in `hypertension_control.py`, review
    threshold `LOW_DBP_REVIEW` 50).
-2. UCUM criterion: sign off the 190 exception rows (Run B) or 58 exception rows
-   (California) or revise the threshold.
-3. Practical-significance threshold and pass criteria for Phase 3: define the
-   smallest gain in accuracy or Brier over persistence and over BP-only that
-   would count as useful. Currently none exists.
+4. UCUM criterion: sign off the 190 exception rows (Run B) and 58 (California) or
+   revise the threshold.
+5. Practical-significance threshold and pass criteria for Phase 3, 3b and 5: define
+   the smallest gain that would count as useful, before looking at new results.
+   Currently none exists.
+6. California rows dated after the run reference date 2026-12-20: the quality
+   report shows a maximum effective time of 2026-12-23. Count rows after
+   2026-12-20 and check whether any enter the model dataset (no effect on results
+   expected).
+7. Phase 5: confirm the evaluation labels and add intervals for the MAE gains.
 
-Resolved and removed from this list:
-- Hypertension cohort size on Run B (measured: 3,997 of 17,239, 23.2%).
-- Paired and bootstrap comparison on Run B (Phase 3 complete).
-- California counterpart for external validation (done at about 39% of Run B scale).
-- Glucose and eGFR units on Run B: verified. Glucose has 4 LOINC codes (two blood,
-  two serum/plasma). eGFR has 2 units.
-- Unindexed eGFR row count on Run B: `build_dataset.py` excludes exactly 56,018
-  unindexed eGFR rows.
-- Generation settings for the California run: compared against Synthea defaults;
-  no generation-affecting settings differ (only exporter settings differ).
-- Data quality report for the California cohort: completed. 6,747 patients,
-  4,590,697 rows, 58 unmapped rows, 30 cross-encounter duplicates.
-
-Resolved and removed from this list: hypertension cohort size on Run B (measured:
-3,997 of 17,239, 23.2%); paired and bootstrap comparison on Run B (Phase 3);
-California counterpart for external validation (done at about 39% of Run B scale;
-see Phase 3 section C).
+Resolved: hypertension cohort size on Run B (3,997 of 17,239, 23.2%); paired and
+bootstrap comparison (Phase 3); California external cohort (6,747 patients,
+17 of 17 checks pass); California generation settings (Compare-Object: no
+differences from Synthea defaults); California data quality report (4,590,697
+rows, LOINC mapped 99.9987%, UCUM valid 99.9979% with 58 exceptions, 282 LOINC
+codes, 1,404 duplicate groups of which 30 span encounters, 39 of 183,878 BP
+readings out of bounds); Phase 5 and transition re-runs on Run B; pipeline
+reproducibility from Bronze.
 
 ## Known limitations carried forward
 
@@ -599,21 +733,23 @@ see Phase 3 section C).
   model dataset).
 - Timestamps carry Tehran offsets (+03:30/+04:30) due to the host JVM timezone.
   Internally consistent; not a US Eastern rendering.
-- The model's lift over simple baselines is small, and its ability to predict
-  changes in control status is weak (about 18 to 24% of transitions at the 0.5
-  threshold). See Phase 3.
+- The model's lift over simple baselines is small. At the 0.5 threshold it
+  identifies about 18 to 24% of transitions; as a ranking, transition AUC is about
+  0.87 to 0.88 and AP 0.42 to 0.47, mostly from distance to the control threshold.
+  See Phase 3 and 3b.
 - External validation used a same-generator population at about 39% of Run B's
   size. It does not test generalization to real data.
 
 ## Next
 
-## Next
-
-- ~~Re-run the Phase 5 forecast on Run B (and California if used).~~ **Completed.** 
-  Ridge regression beats persistence on MAE (SBP: -0.8 mmHg, DBP: -0.4 mmHg) with 
-  perfectly calibrated 90% coverage (0.892–0.899) across internal, temporal, and 
-  external splits. See `reports/phase5_forecast.md`.
-- Decide whether a transition-focused target is more useful than next-visit status...
+- Propose pass criteria with a practical-significance threshold before looking at
+  new results (open item 5).
+- Resolve open items 1, 2, 4, 6 and 7.
+- Update the README: reproduction order must include hypertension_control.py and
+  extract_clinical.py, record the two reference hashes above, and verify the
+  commit referenced as 3d41a0e (`git cat-file -t`).
+- Decide whether to continue with transition-focused targets or BP-change
+  targets, using `margin` as the baseline for any such target.
 
 ## Corrections to earlier documents
 
@@ -649,3 +785,19 @@ see Phase 3 section C).
 - The previous draft planned California "at Run B scale". The external cohort has
   6,747 patients (about 39% of Run B) because a 15,000 target ran out of disk
   space.
+- The transition report committed earlier (ed66acf) gave persistence accuracy
+  0.114 and 0.095 and Brier 0.886 and 0.905. These were swapped; the correct values
+  are accuracy 0.886 and 0.905 and Brier 0.114 and 0.095. Replaced by the
+  phase3_transition.py re-run.
+- Earlier transition text said the transition results "prove genuine clinical
+  signal". Replaced: the signal is regression to the mean plus simulator
+  patient-level baselines.
+- An earlier "distance-to-threshold" baseline was identical to BP-only (shifting
+  features by constants only moves the intercept). `margin` = max(SBP-130, DBP-80)
+  is the genuinely different baseline.
+- Text saying "only exporter settings differ" between runs was wrong: a
+  Compare-Object against Synthea defaults found no differences.
+- The eGFR figure 56,018 was described as cohort exclusions; it is a
+  population-wide count of unindexed-unit rows.
+- Advice to prioritise accuracy over AUC for a roughly 10% event was backwards:
+  accuracy mostly reflects the base rate, so rank metrics are the more informative.

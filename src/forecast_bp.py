@@ -5,9 +5,9 @@ Target    : next visit's SBP and DBP. The time to that visit is the horizon. It 
 Methods   : persistence (current value), history_mean (running mean), ridge
             (standardized ridge regression on all model_dataset features).
 Intervals : 90% prediction intervals from the 5th and 95th percentiles of residuals
-            on a calibration split (20% of training patients, held out from fitting).
+            on a calibration split (20% of training rows by time, held out from fitting).
 Splits    : internal 5-fold by patient; temporal (labels before cutoff, visits from
-            cutoff on); external (fit on Massachusetts, apply to California unchanged).
+            cutoff on); external (fit on Massachusetts Run B, apply to California unchanged).
 Pass criteria (PROPOSED, pending sign-off): MAE below persistence, and empirical
 coverage of the 90% interval between 0.85 and 0.95.
 """
@@ -21,12 +21,16 @@ from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from train_baseline import FULL
-
 MA_SILVER = Path("data/silver")
-CA_SILVER = Path(r"D:\bodytwin\body-twin_ca\data\silver")
+CA_SILVER = Path(r"D:\bodytwin\body-twin_ca6k\data\silver")
 REPORTS = Path("reports")
 REPORTS.mkdir(exist_ok=True)
+
+# Feature list (inlined to remove dependency on train_baseline.py)
+FULL = [
+    "sbp", "dbp", "controlled", "visit_idx", "sbp_mean_hist", "dbp_mean_hist",
+    "days_since_first", "age", "bmi", "egfr", "antihtn_count",
+]
 
 TARGETS = ["next_sbp", "next_dbp"]
 METHODS = ["persistence", "history_mean", "ridge"]
@@ -92,13 +96,19 @@ def mean_of(dicts: list) -> dict:
 
 
 def main() -> None:
+    print("Loading Run B (Massachusetts)...")
     ma = load(MA_SILVER).sort_values(["as_of", "patient_ref"]).reset_index(drop=True)
+    print("Loading California (external)...")
     ca = load(CA_SILVER)
 
     cutoff = ma["as_of"].iloc[int(len(ma) * CUTOFF_Q)]
     t_train = ma[ma["label_time"] < cutoff]
     t_test = ma[ma["as_of"] >= cutoff]
     gkf = GroupKFold(n_splits=5)
+
+    print(f"\nRun B: {len(ma)} rows, {ma['patient_ref'].nunique()} patients")
+    print(f"Temporal split: train {len(t_train)} rows, test {len(t_test)} rows, cutoff {cutoff}")
+    print(f"California: {len(ca)} rows, {ca['patient_ref'].nunique()} patients")
 
     rows = []
     for target in TARGETS:
@@ -113,7 +123,12 @@ def main() -> None:
     horizon_ma = (ma["label_time"] - ma["as_of"]).dt.days.median()
     horizon_ca = (ca["label_time"] - ca["as_of"]).dt.days.median()
     lines = [
-        "# Phase 5: BP forecasting with calibrated 90% intervals",
+        "# Phase 5: BP forecasting with calibrated 90% intervals (Run B)",
+        "",
+        f"Training cohort: Run B (Massachusetts, seed 2027), {len(ma)} rows, "
+        f"{ma['patient_ref'].nunique()} patients.",
+        f"External cohort: California (seed 2028), {len(ca)} rows, "
+        f"{ca['patient_ref'].nunique()} patients. No refitting.",
         "",
         f"Temporal cutoff: {cutoff}. Targets: next visit SBP and DBP (mm[Hg]).",
         f"Median days to next visit: {horizon_ma:.0f} (Massachusetts), "
@@ -157,6 +172,8 @@ def main() -> None:
         "coverage far below 0.90 means the intervals are too narrow; far above means too wide.",
         "- Synthea's BP dynamics are simulated. These results check the pipeline, not clinical "
         "forecasting skill.",
+        "- The feature list (FULL) is inlined in this script for reproducibility; it matches "
+        "the 11 features used in Phase 3.",
     ]
 
     out = REPORTS / "phase5_forecast.md"

@@ -1,0 +1,26 @@
+# Add under `services:` in RezpharmaAI's docker-compose.yml, and add the two environment
+# lines to the existing `api:` service. No `ports:` for bodytwin: it is reachable only
+# from other containers on cdss-net, never from the internet.
+#
+#   api:
+#     environment:
+#       - BODYTWIN_URL=http://bodytwin:8100
+#       - BODYTWIN_API_KEY=${BODYTWIN_API_KEY}
+#
+services:
+  bodytwin:
+    build:
+      context: ../bodytwin/serve          # adjust to where this folder sits on the host
+      args:
+        SKLEARN_VERSION: ${BODYTWIN_SKLEARN_VERSION}   # from artifacts/manifest.json
+    container_name: bodytwin
+    environment:
+      - BODYTWIN_API_KEY=${BODYTWIN_API_KEY}
+    volumes:
+      - ../bodytwin/serve/artifacts:/artifacts:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    networks:
+      - cdss-net

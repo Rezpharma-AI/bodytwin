@@ -1,0 +1,7 @@
+fastapi>=0.115,<1.0
+uvicorn>=0.34,<1.0
+pydantic>=2.10,<3.0
+joblib>=1.4
+numpy>=1.26
+# install the exact version in artifacts/manifest.json (sklearn_version):
+scikit-learn

@@ -698,23 +698,28 @@ not show Synthea regeneration is reproducible (time-based clinician seed).
    flagged 54 readings below 50 in 7 patients; Run B keeps 2,055 in 158 and
    California 953 in 66 (code: `PLAUSIBLE` in `hypertension_control.py`, review
    threshold `LOW_DBP_REVIEW` 50).
-4. UCUM criterion: sign off the 190 exception rows (Run B) or revise the threshold.
-   California: the quality report gives UCUM valid 99.9979% (about 96 rows of
-   4,590,697 by arithmetic). The 58 figure matches the LOINC rate (99.9987%), so
-   it is 58 unmapped rows, not UCUM exceptions. Confirm both counts in the report.
+4. UCUM criterion: not met as written (99.9976% on Run B, 99.9979% on California,
+   against 100%). The exception rows are the same rows as the LOINC-unmapped rows:
+   190 on Run B and 58 on California, all flagged `unmapped_loinc;missing_ucum_unit`.
+   Sampled rows are scoliosis observations (body position and posture, Cobb angle,
+   Risser sign) with no LOINC code and no unit; none relate to blood pressure or
+   the model features. Sign off as an accepted exception for this use, or map the
+   three codes and rerun.
 5. Practical-significance threshold and pass criteria for Phase 3, 3b and 5: define
    the smallest gain that would count as useful, before looking at new results.
    Currently none exists.
-6. California rows dated after the run reference date 2026-12-20: exactly 1 row,
-   effective 2026-12-23 06:00:26 UTC (the maximum). Check whether that row enters
-   the model dataset; with one row, no effect on results is expected.
+6. Resolved: exactly one California observation lies after the reference date
+   2026-12-20. It is a Cause of Death observation (LOINC 69453-9) dated
+   2026-12-23 09:30:26+03:30. No model-dataset time column exceeds 2026-12-20
+   (as_of max 2026-12-13, label_time max 2026-12-20 18:08 UTC). Run B has no rows
+   after its cutoff.
 7. Phase 5: confirm the evaluation labels and add intervals for the MAE gains.
 
 Resolved: hypertension cohort size on Run B (3,997 of 17,239, 23.2%); paired and
 bootstrap comparison (Phase 3); California external cohort (6,747 patients,
 17 of 17 checks pass); California generation settings (Compare-Object: no
 differences from Synthea defaults); California data quality report (4,590,697
-rows, LOINC mapped 99.9987%, UCUM valid 99.9979%, 58 rows outside the LOINC map, 282 LOINC
+rows, LOINC mapped 99.9987%, UCUM valid 99.9979% (58 rows, the same rows as the unmapped LOINC rows), 282 LOINC
 codes, 1,404 duplicate groups of which 30 span encounters, 39 of 183,878 BP
 readings out of bounds); Phase 5 and transition re-runs on Run B; pipeline
 reproducibility from Bronze.
@@ -747,7 +752,7 @@ reproducibility from Bronze.
 
 - Propose pass criteria with a practical-significance threshold before looking at
   new results (open item 5).
-- Resolve open items 2, 4, 6 and 7.
+- Resolve open items 2, 4 and 7.
 - README updated: full reproduction order, reference hashes. The commit it cited
   (3d41a0e...) does not exist in the repository and was removed.
 - Decide whether to continue with transition-focused targets or BP-change

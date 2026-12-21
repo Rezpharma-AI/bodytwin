@@ -4,10 +4,12 @@ Calls the endpoint functions directly so CI needs no HTTP test client.
 """
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ["BODYTWIN_API_KEY"] = "test-key-123"
 from fastapi import HTTPException  # noqa: E402
 

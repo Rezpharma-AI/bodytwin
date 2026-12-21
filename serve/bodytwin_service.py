@@ -94,6 +94,12 @@ def predict(task: str, req: Req, x_api_key: Optional[str] = Header(default=None)
         raise HTTPException(501, "task not available")
     if task != "bp-control":
         raise HTTPException(404, "unknown task")
+    return predict_bp_control(req)
+
+
+def predict_bp_control(req: Req) -> dict:
+    """Validate features and score bp-control. Callers must authenticate first."""
+    task = "bp-control"
     st = _load()
     name = req.model or "full"
     if name not in st["models"]:

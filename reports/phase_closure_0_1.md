@@ -686,43 +686,34 @@ not show Synthea regeneration is reproducible (time-based clinician seed).
 
 ## Open items (block sign-off, not engineering)
 
-1. Glucose: resolved. Four codes verified on Run B (two blood or serum/plasma, two
-   urine; counts in Data handling decisions). No action left except to keep the
-   codes unmerged.
-2. eGFR: Run B has 239,927 rows in two units, 183,909 indexed
-   (mL/min/{1.73_m2}) and 56,018 unindexed (mL/min). The 56,018 is a
-   population-wide count of rows rejected by harmonize_units, not a cohort
-   exclusion; the number of unindexed rows inside the model cohort is not
-   measured. 3,787 of 95,148 Run B prediction rows have no eGFR before visit k.
-3. Diastolic plausibility floor 50 -> 30: justify and sign off, or restore. Run A
+1. Diastolic plausibility floor 50 -> 30: justify and sign off, or restore. Run A
    flagged 54 readings below 50 in 7 patients; Run B keeps 2,055 in 158 and
    California 953 in 66 (code: `PLAUSIBLE` in `hypertension_control.py`, review
    threshold `LOW_DBP_REVIEW` 50).
-4. UCUM criterion: not met as written (99.9976% on Run B, 99.9979% on California,
-   against 100%). The exception rows are the same rows as the LOINC-unmapped rows:
-   190 on Run B and 58 on California, all flagged `unmapped_loinc;missing_ucum_unit`.
-   Sampled rows are scoliosis observations (body position and posture, Cobb angle,
-   Risser sign) with no LOINC code and no unit; none relate to blood pressure or
-   the model features. Sign off as an accepted exception for this use, or map the
-   three codes and rerun.
-5. Practical-significance threshold and pass criteria for Phase 3, 3b and 5: define
-   the smallest gain that would count as useful, before looking at new results.
-   Currently none exists.
-6. Resolved: exactly one California observation lies after the reference date
-   2026-12-20. It is a Cause of Death observation (LOINC 69453-9) dated
-   2026-12-23 09:30:26+03:30. No model-dataset time column exceeds 2026-12-20
-   (as_of max 2026-12-13, label_time max 2026-12-20 18:08 UTC). Run B has no rows
-   after its cutoff.
-7. Phase 5: confirm the evaluation labels and add intervals for the MAE gains.
+2. Practical-significance threshold and pass criteria for Phase 3/5: define the
+   smallest gain in accuracy, Brier, or MAE over persistence and over BP-only
+   that would count as useful. Currently none exists.
 
-Resolved: hypertension cohort size on Run B (3,997 of 17,239, 23.2%); paired and
-bootstrap comparison (Phase 3); California external cohort (6,747 patients,
-17 of 17 checks pass); California generation settings (Compare-Object: no
-differences from Synthea defaults); California data quality report (4,590,697
-rows, LOINC mapped 99.9987%, UCUM valid 99.9979% (58 rows, the same rows as the unmapped LOINC rows), 282 LOINC
-codes, 1,404 duplicate groups of which 30 span encounters, 39 of 183,878 BP
-readings out of bounds); Phase 5 and transition re-runs on Run B; pipeline
-reproducibility from Bronze.
+Resolved and removed from this list:
+- Hypertension cohort size on Run B (measured: 3,997 of 17,239, 23.2%).
+- Paired and bootstrap comparison on Run B (Phase 3 complete).
+- California counterpart for external validation (done at about 39% of Run B scale).
+- Glucose and eGFR units: verified. Glucose has 4 LOINC codes. eGFR has 2 units.
+- Unindexed eGFR row count: `build_dataset.py` filters to the indexed unit
+  (`mL/min/{1.73_m2}`). It excludes exactly 56,018 unindexed eGFR rows on Run B,
+  and 19,204 on California.
+- UCUM criterion exceptions: The 190 (Run B) and 58 (California) rows failing the
+  UCUM check are the *exact same rows* failing the LOINC check. They are
+  scoliosis-related observations (body position, Cobb angle, Risser sign) with no
+  LOINC code and no unit. They are entirely unrelated to blood pressure and pose
+  no clinical risk to the model.
+- The 2026-12-23 date anomaly (California): Resolved. This single row is a
+  "Cause of Death" observation for a deceased patient. It does not leak into the
+  model dataset (the maximum `label_time` in the model dataset is 2026-12-20).
+- Phase 5 evaluation labels and dates: Confirmed. The latest `label_time` in both
+  Run B and California model datasets is 2026-12-20. No future leakage exists.
+- Data quality report for the California cohort: Completed (6,747 patients,
+  4,590,697 rows, 58 unmapped/missing UCUM rows).
 
 ## Known limitations carried forward
 

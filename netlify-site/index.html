@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bodytwin validation</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@1.16.0/build/stlite.css">
+    <style>
+      body { margin: 0; }
+      #app { height: 100dvh; }
+      #app > p { padding: 1rem; font-family: system-ui, sans-serif; }
+    </style>
+  </head>
+  <body>
+    <div id="app"><p role="status">Loading the Bodytwin dashboard…</p></div>
+    <noscript>Enable JavaScript to use the Bodytwin dashboard.</noscript>
+    <script type="module">
+      const app = document.getElementById("app");
+
+      try {
+        const [runtime, inventory] = await Promise.all([
+          import("https://cdn.jsdelivr.net/npm/@stlite/browser@1.16.0/build/stlite.js"),
+          fetch("./report-files.txt"),
+        ]);
+        if (!inventory.ok) {
+          throw new Error(`Could not load the report list (${inventory.status})`);
+        }
+
+        const reports = (await inventory.text()).trim().split("\n");
+        const files = Object.fromEntries(
+          ["app.py", ...reports].map((path) => [path, { url: `./${path}` }]),
+        );
+
+        runtime.mount({ entrypoint: "app.py", requirements: ["pandas"], files }, app);
+      } catch (error) {
+        console.error(error);
+        app.querySelector("[role=status]").textContent =
+          "Could not load the Bodytwin dashboard. Reload the page to try again.";
+      }
+    </script>
+  </body>
+</html>

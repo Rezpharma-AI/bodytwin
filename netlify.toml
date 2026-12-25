@@ -1,0 +1,12 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  base = "netlify-site"
+  publish = "dist"
+  command = '''
+    set -eu
+    mkdir -p dist/reports
+    cp index.html ../app.py dist/
+    cp ../reports/*.md ../reports/*.csv dist/reports/
+    (cd .. && printf '%s\n' reports/*.md reports/*.csv) > dist/report-files.txt
+  '''
